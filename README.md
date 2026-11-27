@@ -2,7 +2,7 @@
 
 Aplicación web en desarrollo para agendar servicios con profesionales asociados a un centro. Los pacientes podrán reservar una cita eligiendo el servicio que necesitan o al profesional de su preferencia. El equipo del centro podrá consultar su agenda y administrar el perfil público según los permisos asignados a cada cuenta.
 
-**Estado actual — [H1: reserva pública desde el servicio (#1)](https://github.com/DAVstudy/encuadrado-centros/issues/1).** El perfil público permite reservar sin cuenta, empezando por el servicio. Flask vuelve a comprobar la disponibilidad al confirmar y guarda la cita en SQLite. El login y la agenda interna quedan para H2; la entrada por profesional, para H3.
+**Estado actual:** [H1: reserva pública desde el servicio (#1)](https://github.com/DAVstudy/encuadrado-centros/issues/1) permite reservar sin cuenta. [H2: inicio de sesión, roles y agenda interna (#2)](https://github.com/DAVstudy/encuadrado-centros/issues/2) permite al equipo consultar esas citas según RN-02. La entrada por profesional, la edición del centro y del catálogo y la cancelación quedan fuera de H2.
 
 ## Instalación
 
@@ -14,6 +14,15 @@ python3 -m venv .venv
 python -m pip install -r requirements.txt
 npm --prefix frontend ci
 ```
+
+Para habilitar el panel y crear las cuentas de demostración, configura estas variables en la terminal donde iniciarás Flask:
+
+```sh
+export ENCUADRADO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+export ENCUADRADO_DEMO_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(18))')"
+```
+
+Usa los valores solo en tu entorno local; no los guardes en Git. Conserva la misma clave de sesión entre reinicios si quieres mantener las sesiones. Las cuentas demo se crean solo si faltan y guardan hashes; cambiar `ENCUADRADO_DEMO_PASSWORD` no cambia las contraseñas ya guardadas. Usa una base nueva para otra demo sin tocar las reservas de la anterior. No habilites estas cuentas con contraseña compartida en un entorno público. Para probar detrás de HTTPS, configura `ENCUADRADO_SECURE_COOKIE=1`.
 
 ## Desarrollo con Vite
 
@@ -42,15 +51,29 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 2. Elige un servicio, un profesional y una fecha del próximo mes calendario. El horario de atención es de 09:00 a 18:00 todos los días, en hora local del centro.
 3. Elige una hora, ingresa datos de contacto ficticios y confirma. La página muestra la referencia de la cita. Si otra persona reservó ese bloque antes, se actualizan los horarios y puedes elegir otro sin volver a ingresar los datos.
 
-No necesitas variables de entorno para el desarrollo local. Flask crea `instance/booking.sqlite3` al iniciar; el archivo queda fuera de Git y conserva las citas entre reinicios. Si el directorio de la aplicación es de solo lectura, configura `ENCUADRADO_DATABASE` con la ruta absoluta a un archivo SQLite en un directorio escribible. Si la inicialización falla, la API de reservas devuelve `503` hasta corregir el problema y reiniciar Flask; `/api/health` sigue comprobando que Flask responde.
+La reserva pública funciona sin clave de sesión. Flask crea `instance/booking.sqlite3` al iniciar; el archivo queda fuera de Git y conserva las citas entre reinicios. H2 añade la tabla de cuentas sin modificar las reservas anteriores. Para usar otra base, configura `ENCUADRADO_DATABASE` con una ruta absoluta en un directorio escribible. Si falla la inicialización de la base de reservas, su API devuelve `503` hasta corregir el problema y reiniciar Flask; `/api/health` sigue comprobando que Flask responde.
+
+## Verificar reserva pública → agenda
+
+| Correo de demostración | Profesional | Agenda disponible |
+| --- | --- | --- |
+| `admin@demo.test` | Elena Vidal | Todas las citas y el profesional que atiende cada una |
+| `miembro@demo.test` | Mateo Reyes | Solo sus citas |
+| `limitado@demo.test` | Inés Silva | Solo sus citas, en modo de solo lectura |
+
+1. Crea una reserva pública con Mateo Reyes usando datos ficticios.
+2. Abre **Agenda interna** (`/agenda`). Sin sesión te lleva a `/iniciar-sesion`. Entra como miembro con la contraseña usada al crear la demo (`echo "$ENCUADRADO_DEMO_PASSWORD"` en la terminal de Flask si sigues usando el valor inicial). Comprueba el rol, paciente, correo, teléfono, fecha, hora y servicio.
+3. Cierra sesión y entra como limitado: no debe aparecer la reserva de Mateo. Si creas otra reserva pública con Inés, aparecerá en su agenda, sin controles de edición.
+4. Cierra sesión y entra como administrador: deben aparecer ambas citas, cada una con el profesional correspondiente. Cierra sesión y vuelve a abrir `/agenda`: debe pedir acceso otra vez.
 
 ## Verificación
 
 ```sh
 python -m pytest -q
+npm --prefix frontend run build
 ```
 
-Las pruebas usan bases de datos temporales. En el caso concurrente, dos solicitudes intentan reservar la misma hora del mismo profesional: una obtiene `201`, la otra `409` y solo queda guardada la cita confirmada. También se verifica el solapamiento entre horas de inicio distintas.
+Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas y los conflictos de horario de H1.
 
 ## Reglas de negocio del MVP
 
@@ -78,7 +101,7 @@ Estas reglas describen el comportamiento previsto y sus identificadores permiten
 - **Perfil público:** el paciente puede empezar por el servicio o por el profesional. Ambos caminos convergen en el mismo selector de día y hora y en el mismo formulario. Se muestran las horas de un día a la vez y no se envían notificaciones. La URL se deriva del nombre inicial del centro.
 - **Panel:** requiere iniciar sesión con correo y contraseña, permite cerrar sesión y muestra el rol activo. El supuesto detrás de RN-02 es que el limitado es un profesional con acceso de solo lectura a su propia agenda, no un inspector del centro.
 - **Horario:** se usa el mismo horario de atención todos los días. Para el MVP, el mes reservable se calcula con la fecha local del servidor. Las horas de las citas se guardan y muestran tal como se eligen, sin conversión de zonas horarias.
-- **Datos de demostración:** tres profesionales con cuenta (uno por rol), al menos cinco servicios con duraciones variadas y al menos una cita futura ficticia por profesional.
+- **Datos de demostración:** tres profesionales (uno por rol al activar las cuentas demo) y cinco servicios con duraciones variadas. Las citas de prueba se crean desde el flujo público.
 
 ### Deseables
 

@@ -31,6 +31,8 @@ def test_frontend_build_is_served_alongside_api(client, tmp_path):
     assert index.mimetype == "text/html"
     assert index.get_data(as_text=True) == html
     assert client.get("/centros/centro-bienestar").get_data(as_text=True) == html
+    assert client.get("/iniciar-sesion").get_data(as_text=True) == html
+    assert client.get("/agenda").get_data(as_text=True) == html
 
     asset = client.get("/assets/index.js")
     assert asset.status_code == 200

@@ -167,11 +167,8 @@ def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_star
         ]
 
 
-def test_h1_does_not_expose_login_or_internal_schedule(app):
+def test_public_booking_does_not_expose_appointment_listing(app):
     client = app.test_client()
-    assert client.get("/login").status_code == 404
-    assert client.post("/api/login", json={}).status_code == 404
-    assert client.get("/agenda").status_code == 404
     assert client.get("/api/appointments").status_code == 404
     assert client.get(f"{PROFILE}/appointments").status_code == 405
 
