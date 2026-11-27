@@ -1,27 +1,161 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 
-function App() {
-  const [status, setStatus] = useState('Checking API…')
+const api = '/api/public/centro-bienestar'
+const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' })
+type Professional = { id: number; name: string }
+type Service = { id: number; name: string; price_clp: number; duration_minutes: number }
+type Profile = {
+  name: string; description: string; services: Service[]; professionals: Professional[]
+  first_date: string; last_date: string
+}
+type Confirmation = {
+  id: number; starts_at: string; ends_at: string; service_name: string
+  professional_name: string; price_clp: number
+}
+
+function Booking({ profile }: { profile: Profile }) {
+  const [service, setService] = useState('')
+  const [professional, setProfessional] = useState('')
+  const [day, setDay] = useState('')
+  const [start, setStart] = useState('')
+  const [contact, setContact] = useState({ patient_name: '', patient_email: '', patient_phone: '' })
+  const [slots, setSlots] = useState<string[] | null>(null)
+  const [availabilityError, setAvailabilityError] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+  const [message, setMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
 
   useEffect(() => {
-    async function checkApi() {
-      try {
-        const response = await fetch('/api/health')
-        const healthy = response.ok && (await response.json())?.status === 'ok'
-        setStatus(healthy ? 'API reachable' : 'API unavailable')
-      } catch {
-        setStatus('API unavailable')
-      }
-    }
+    if (!service || !professional || !day) return
+    const controller = new AbortController()
+    const query = new URLSearchParams({ service_id: service, professional_id: professional, date: day })
+    void fetch(`${api}/availability?${query}`, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Availability request failed')
+        const data = await response.json()
+        if (!controller.signal.aborted) setSlots(data.slots)
+      })
+      .catch(() => { if (!controller.signal.aborted) setAvailabilityError(true) })
+    return () => controller.abort()
+  }, [service, professional, day, refresh])
 
-    void checkApi()
+  function resetSlot() {
+    setSlots(null)
+    setStart('')
+    setMessage('')
+    setAvailabilityError(false)
+  }
+
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving || !slots?.includes(start)) return
+    setSaving(true)
+    setMessage('')
+    try {
+      const response = await fetch(`${api}/appointments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service_id: Number(service), professional_id: Number(professional), starts_at: start, ...contact,
+        }),
+      })
+      if (response.status === 409) {
+        resetSlot()
+        setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
+        setRefresh(value => value + 1)
+      } else if (response.ok) {
+        setConfirmation(await response.json())
+      } else {
+        setMessage(response.status === 400
+          ? 'Revisa tus datos y el horario elegido antes de volver a intentarlo.'
+          : 'No se pudo confirmar la cita. Vuelve a intentarlo.')
+      }
+    } catch {
+      setMessage('No se recibió la respuesta del servidor. Es posible que tu cita se haya guardado.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (confirmation) return (
+    <section role="status">
+      <h2>Cita confirmada</h2>
+      <p>Reserva n.º {confirmation.id}: {confirmation.service_name} con {confirmation.professional_name}</p>
+      <p>{confirmation.starts_at.slice(0, 10).split('-').reverse().join('/')}, {confirmation.starts_at.slice(11)}–{confirmation.ends_at.slice(11)}</p>
+      <p>{clp.format(confirmation.price_clp)}</p>
+    </section>
+  )
+
+  return (
+    <form onSubmit={confirm}>
+      <fieldset disabled={saving}>
+        <legend>Reservar una cita</legend>
+        <p><label>Servicio{' '}
+          <select required value={service} onChange={event => {
+            setService(event.target.value); setProfessional(''); setDay(''); resetSlot()
+          }}>
+            <option value="">Elige un servicio</option>
+            {profile.services.map(item => <option key={item.id} value={item.id}>
+              {item.name} · {item.duration_minutes} min · {clp.format(item.price_clp)}
+            </option>)}
+          </select>
+        </label></p>
+        {service && <p><label>Professional{' '}
+          <select required value={professional} onChange={event => {
+            setProfessional(event.target.value); setDay(''); resetSlot()
+          }}>
+            <option value="">Elige un profesional</option>
+            {profile.professionals.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label></p>}
+        {professional && <p><label>Fecha{' '}
+          <input type="date" required min={profile.first_date} max={profile.last_date} value={day}
+            onChange={event => { setDay(event.target.value); resetSlot() }} />
+        </label></p>}
+        {day && (availabilityError ? <p role="alert">No se pudieron cargar los horarios disponibles.{' '}
+          <button type="button" onClick={() => { resetSlot(); setRefresh(value => value + 1) }}>Reintentar</button>
+        </p> : slots === null ? <p role="status">Cargando horarios…</p> : !slots.length
+          ? <p role="status">No hay horarios disponibles para este día.</p>
+          : <p><label>Hora{' '}
+              <select required value={start} onChange={event => { setStart(event.target.value); setMessage('') }}>
+                <option value="">Elige una hora</option>
+                {slots.map(slot => <option key={slot} value={slot}>{slot.slice(11)}</option>)}
+              </select>
+            </label></p>)}
+        {message && <p role="alert">{message}</p>}
+        {start && <>
+          <p><label>Nombre <input autoComplete="name" required maxLength={120} value={contact.patient_name}
+            onChange={event => setContact({ ...contact, patient_name: event.target.value })} /></label></p>
+          <p><label>Correo electrónico <input type="email" autoComplete="email" required maxLength={254} value={contact.patient_email}
+            onChange={event => setContact({ ...contact, patient_email: event.target.value })} /></label></p>
+          <p><label>Teléfono <input type="tel" autoComplete="tel" required maxLength={40} value={contact.patient_phone}
+            onChange={event => setContact({ ...contact, patient_phone: event.target.value })} /></label></p>
+          <button type="submit">{saving ? 'Confirmando…' : 'Confirmar cita'}</button>
+        </>}
+      </fieldset>
+    </form>
+  )
+}
+
+function App() {
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    void fetch(api).then(async response => {
+      if (!response.ok) throw new Error('Profile request failed')
+      setProfile(await response.json())
+    }).catch(() => setFailed(true))
   }, [])
 
   return (
     <main>
-      <h1>Encuadrado Centros</h1>
-      <p role="status">{status}</p>
+      <h1>{profile?.name ?? 'Encuadrado Centros'}</h1>
+      {profile ? <><p>{profile.description}</p><Booking profile={profile} /></>
+        : failed ? <p role="alert">No se pudo cargar el perfil del centro. Recarga la página para volver a intentarlo.</p>
+        : <p role="status">Cargando el perfil del centro…</p>}
     </main>
   )
 }

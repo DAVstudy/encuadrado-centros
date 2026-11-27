@@ -2,7 +2,7 @@
 
 Aplicación web en desarrollo para agendar servicios con profesionales asociados a un centro. Los pacientes podrán reservar una cita eligiendo el servicio que necesitan o al profesional de su preferencia. El equipo del centro podrá consultar su agenda y administrar el perfil público según los permisos asignados a cada cuenta.
 
-**Estado actual — H0:** la interfaz React/Vite consulta `GET /api/health` de Flask y muestra **API reachable** cuando recibe `{"status":"ok"}`. Las reservas, las cuentas y la persistencia todavía no están implementadas. Las reglas que figuran más abajo describen el MVP previsto.
+**Estado actual — [H1: reserva pública desde el servicio (#1)](https://github.com/DAVstudy/encuadrado-centros/issues/1).** El perfil público permite reservar sin cuenta, empezando por el servicio. Flask vuelve a comprobar la disponibilidad al confirmar y guarda la cita en SQLite. El login y la agenda interna quedan para H2; la entrada por profesional, para H3.
 
 ## Instalación
 
@@ -34,7 +34,15 @@ npm --prefix frontend run build
 python -m flask --app backend run
 ```
 
-Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archivos estáticos y `/api/health` desde el mismo origen. No necesitas tener Vite en ejecución. El servidor de desarrollo de Flask solo se usa para comprobaciones locales, no para publicar la aplicación.
+Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archivos estáticos y la API desde el mismo origen. No necesitas tener Vite en ejecución. El servidor de desarrollo de Flask solo se usa para comprobaciones locales, no para publicar la aplicación.
+
+## Probar una reserva
+
+1. Abre `/centros/centro-bienestar` (también puedes entrar por `/`). La demo incluye cinco servicios y tres profesionales.
+2. Elige un servicio, un profesional y una fecha del próximo mes calendario. El horario de atención es de 09:00 a 18:00 todos los días, en hora local del centro.
+3. Elige una hora, ingresa datos de contacto ficticios y confirma. La página muestra la referencia de la cita. Si otra persona reservó ese bloque antes, se actualizan los horarios y puedes elegir otro sin volver a ingresar los datos.
+
+No necesitas variables de entorno para el desarrollo local. Flask crea `instance/booking.sqlite3` al iniciar; el archivo queda fuera de Git y conserva las citas entre reinicios. Si el directorio de la aplicación es de solo lectura, configura `ENCUADRADO_DATABASE` con la ruta absoluta a un archivo SQLite en un directorio escribible. Si la inicialización falla, la API de reservas devuelve `503` hasta corregir el problema y reiniciar Flask; `/api/health` sigue comprobando que Flask responde.
 
 ## Verificación
 
@@ -42,7 +50,7 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 python -m pytest -q
 ```
 
-Con cualquiera de los dos modos en ejecución, abre la página de inicio y comprueba que muestre **API reachable**. También puedes consultar directamente la API con `curl -fsS http://127.0.0.1:5173/api/health` si usas Vite, o con `curl -fsS http://127.0.0.1:5000/api/health` si usas solo Flask.
+Las pruebas usan bases de datos temporales. En el caso concurrente, dos solicitudes intentan reservar la misma hora del mismo profesional: una obtiene `201`, la otra `409` y solo queda guardada la cita confirmada. También se verifica el solapamiento entre horas de inicio distintas.
 
 ## Reglas de negocio del MVP
 
@@ -66,9 +74,10 @@ Estas reglas describen el comportamiento previsto y sus identificadores permiten
 
 ### Flujos y supuestos
 
+- **Idioma:** la aplicación se presenta en español. El MVP no incluye selector de idioma.
 - **Perfil público:** el paciente puede empezar por el servicio o por el profesional. Ambos caminos convergen en el mismo selector de día y hora y en el mismo formulario. Se muestran las horas de un día a la vez y no se envían notificaciones. La URL se deriva del nombre inicial del centro.
 - **Panel:** requiere iniciar sesión con correo y contraseña, permite cerrar sesión y muestra el rol activo. El supuesto detrás de RN-02 es que el limitado es un profesional con acceso de solo lectura a su propia agenda, no un inspector del centro.
-- **Horario:** se usa el mismo horario de atención todos los días, sin conversión de zonas horarias.
+- **Horario:** se usa el mismo horario de atención todos los días. Para el MVP, el mes reservable se calcula con la fecha local del servidor. Las horas de las citas se guardan y muestran tal como se eligen, sin conversión de zonas horarias.
 - **Datos de demostración:** tres profesionales con cuenta (uno por rol), al menos cinco servicios con duraciones variadas y al menos una cita futura ficticia por profesional.
 
 ### Deseables
@@ -80,7 +89,7 @@ La cancelación es el primer extra previsto. El calendario visual, los términos
 ## Decisiones técnicas y alcance
 
 - **Un solo despliegue:** React con TypeScript y Vite se encarga de la interacción; Flask concentra la lógica de reservas y permisos y sirve el frontend compilado junto con `/api`. Los permisos se validan en Flask, no solo en la interfaz.
-- **Persistencia prevista:** SQLite local para evitar que la instalación requiera un servicio externo. Los datos de demostración se inicializan sin sobrescribir los cambios al reiniciar la aplicación. El rol pertenece a la relación entre una cuenta y un centro. Los datos del paciente se guardan con la reserva, y la disponibilidad se calcula a partir del horario, la duración y las citas existentes; no se guarda como una lista de bloques.
-- **Orden de entrega:** primero una reserva pública que aparezca en la agenda autorizada; después, el segundo punto de entrada al flujo y la edición del centro y el catálogo. Para verificar RN-06 y RN-11, una prueba de integración deberá comprobar que dos confirmaciones concurrentes para el mismo bloque dejan una sola cita guardada.
+- **Persistencia:** SQLite local, sin servicio externo. Los datos del paciente se guardan con la reserva y la disponibilidad se calcula a partir del horario, la duración y las citas existentes. Para verificar RN-06 y RN-11, la confirmación adquiere el bloqueo de escritura de SQLite con `BEGIN IMMEDIATE` antes de consultar solapamientos; guarda la cita en la misma transacción.
+- **Orden de entrega:** H1 cubre la reserva pública desde el servicio; H2 incorpora login, roles y agenda interna; H3 agrega la entrada por profesional. La edición del centro y del catálogo queda para después.
 
 Estas reglas se actualizarán junto con la implementación si cambia algún supuesto o decisión.

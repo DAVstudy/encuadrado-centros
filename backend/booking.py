@@ -1,0 +1,231 @@
+import re
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+from flask import Blueprint, current_app, request
+
+
+SLUG = "centro-bienestar"
+OPEN, CLOSE = time(9), time(18)
+STEP = timedelta(minutes=15)
+api = Blueprint("booking", __name__, url_prefix=f"/api/public/{SLUG}")
+
+# Read legacy demo catalogs without rewriting their rows or historical appointments.
+LEGACY_DEMO_SERVICE_NAMES = {
+    "General consultation": "Sesión Psicológica",
+    "Consulta general": "Sesión Psicológica",
+    "Physical therapy": "Sesión Nutricional",
+    "Kinesiología": "Sesión Nutricional",
+    "Nutrition consultation": "Sesión Kinesiológica",
+    "Consulta nutricional": "Sesión Kinesiológica",
+    "Follow-up": "Sesión Acupuntura",
+    "Consulta de seguimiento": "Sesión Acupuntura",
+    "Wellness assessment": "Sesión Biomagnetismo",
+    "Evaluación de bienestar": "Sesión Biomagnetismo",
+}
+
+
+def service_label(name):
+    return LEGACY_DEMO_SERVICE_NAMES.get(name, name)
+
+
+def connect(path):
+    db = sqlite3.connect(path, timeout=5)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    return db
+
+
+def initialize(path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with closing(connect(path)) as db:
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS professionals (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS services (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                price_clp INTEGER NOT NULL CHECK (price_clp >= 0),
+                duration_minutes INTEGER NOT NULL CHECK (duration_minutes > 0),
+                active INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS appointments (
+                id INTEGER PRIMARY KEY,
+                professional_id INTEGER NOT NULL REFERENCES professionals(id),
+                service_id INTEGER NOT NULL REFERENCES services(id),
+                starts_at TEXT NOT NULL, ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
+                service_name TEXT NOT NULL, price_clp INTEGER NOT NULL,
+                patient_name TEXT NOT NULL, patient_email TEXT NOT NULL, patient_phone TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS appointments_by_professional_start
+                ON appointments (professional_id, starts_at);
+            INSERT INTO professionals VALUES (1, 'Elena Vidal'), (2, 'Mateo Reyes'), (3, 'Inés Silva')
+                ON CONFLICT(id) DO NOTHING;
+            INSERT INTO services (id, name, price_clp, duration_minutes) VALUES
+                (1, 'Sesión Psicológica', 25000, 30), (2, 'Sesión Nutricional', 35000, 45),
+                (3, 'Sesión Kinesiológica', 30000, 60), (4, 'Sesión Acupuntura', 18000, 20),
+                (5, 'Sesión Biomagnetismo', 40000, 75)
+                ON CONFLICT(id) DO NOTHING;
+            COMMIT;
+        """)
+
+
+def database():
+    return closing(connect(current_app.config["DATABASE"]))
+
+
+@api.before_request
+def require_booking_storage():
+    if not current_app.config["BOOKING_READY"]:
+        return {"error": "booking_unavailable"}, 503
+
+
+def booking_window():
+    def next_month(day):
+        return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+    first = next_month(current_app.config["TODAY"]())
+    return first, next_month(first) - timedelta(days=1)
+
+
+def bookable_day(day):
+    first, last = booking_window()
+    return first <= day <= last
+
+
+def timestamp(value):
+    return value.isoformat(timespec="minutes")
+
+
+def slot_bounds(day):
+    return datetime.combine(day, OPEN), datetime.combine(day, CLOSE)
+
+
+def selection(db, service_id, professional_id):
+    service = db.execute("SELECT * FROM services WHERE id = ? AND active = 1", (service_id,)).fetchone()
+    professional = db.execute("SELECT * FROM professionals WHERE id = ?", (professional_id,)).fetchone()
+    return service, professional
+
+
+def overlapping(db, professional_id, start, end):
+    return db.execute(
+        """SELECT starts_at, ends_at FROM appointments
+           WHERE professional_id = ? AND starts_at < ? AND ends_at > ?""",
+        (professional_id, end, start),
+    )
+
+
+@api.get("")
+def profile():
+    first, last = booking_window()
+    with database() as db:
+        return {
+            "name": "Centro Bienestar",
+            "description": "Reserva un servicio con nuestros profesionales de bienestar.",
+            "services": [dict(row, name=service_label(row["name"])) for row in db.execute(
+                "SELECT id, name, price_clp, duration_minutes FROM services WHERE active = 1 ORDER BY id"
+            )],
+            "professionals": [dict(row) for row in db.execute("SELECT * FROM professionals ORDER BY id")],
+            "first_date": first.isoformat(), "last_date": last.isoformat(),
+        }
+
+
+@api.get("/availability")
+def availability():
+    try:
+        day = date.fromisoformat(request.args.get("date", ""))
+    except ValueError:
+        return {"error": "invalid_date"}, 400
+    service_id = request.args.get("service_id", type=int)
+    professional_id = request.args.get("professional_id", type=int)
+    if not bookable_day(day):
+        return {"error": "invalid_date"}, 400
+    if not valid_id(service_id) or not valid_id(professional_id):
+        return {"error": "invalid_selection"}, 400
+
+    start, close = slot_bounds(day)
+    with database() as db:
+        service, professional = selection(db, service_id, professional_id)
+        if not service or not professional:
+            return {"error": "invalid_selection"}, 400
+        duration = timedelta(minutes=service["duration_minutes"])
+        busy = list(overlapping(db, professional_id, timestamp(start), timestamp(close)))
+
+    slots = []
+    while (end := start + duration) <= close:
+        if not any(timestamp(start) < row["ends_at"] and timestamp(end) > row["starts_at"] for row in busy):
+            slots.append(timestamp(start))
+        start += STEP
+    return {"slots": slots}
+
+
+def valid_id(value):
+    return type(value) is int and 0 < value <= 2**63 - 1
+
+
+def contact_details(data):
+    fields = {"patient_name": 120, "patient_email": 254, "patient_phone": 40}
+    values = []
+    for field, limit in fields.items():
+        value = data.get(field)
+        if not isinstance(value, str) or not (1 <= len(value.strip()) <= limit):
+            return None
+        values.append(value.strip())
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", values[1]):
+        return None
+    return values
+
+
+@api.post("/appointments")
+def confirm_appointment():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {"error": "invalid_booking"}, 400
+    service_id, professional_id = data.get("service_id"), data.get("professional_id")
+    contact = contact_details(data)
+    if not valid_id(service_id) or not valid_id(professional_id) or not contact:
+        return {"error": "invalid_booking"}, 400
+    raw_start = data.get("starts_at")
+    try:
+        start = datetime.fromisoformat(raw_start)
+    except (TypeError, ValueError):
+        return {"error": "invalid_slot"}, 400
+    opening, closing_time = slot_bounds(start.date())
+    if start.tzinfo is not None or timestamp(start) != raw_start or start < opening or (start - opening) % STEP:
+        return {"error": "invalid_slot"}, 400
+
+    try:
+        with database() as db, db:
+            # Serialize writers before checking overlaps; a waiting writer reads the winner's commit.
+            db.execute("BEGIN IMMEDIATE")
+            service, professional = selection(db, service_id, professional_id)
+            if not service or not professional:
+                return {"error": "invalid_selection"}, 400
+            if not bookable_day(start.date()) or start >= closing_time:
+                return {"error": "invalid_slot"}, 400
+            end = start + timedelta(minutes=service["duration_minutes"])
+            if end > closing_time:
+                return {"error": "invalid_slot"}, 400
+            starts_at, ends_at = timestamp(start), timestamp(end)
+            if overlapping(db, professional_id, starts_at, ends_at).fetchone():
+                return {"error": "slot_unavailable"}, 409
+            service_name = service_label(service["name"])
+            appointment = db.execute(
+                """INSERT INTO appointments (professional_id, service_id, starts_at, ends_at,
+                       service_name, price_clp, patient_name, patient_email, patient_phone)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (professional_id, service_id, starts_at, ends_at, service_name, service["price_clp"], *contact),
+            )
+            confirmation = {
+                "id": appointment.lastrowid, "starts_at": starts_at, "ends_at": ends_at,
+                "service_name": service_name, "price_clp": service["price_clp"],
+                "professional_name": professional["name"],
+            }
+    except sqlite3.OperationalError as error:
+        if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+            raise
+        return {"error": "booking_busy"}, 503, {"Retry-After": "1"}
+    return confirmation, 201
