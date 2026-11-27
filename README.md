@@ -55,6 +55,8 @@ La reserva pública funciona sin clave de sesión. Flask crea `instance/booking.
 
 ## Verificar reserva pública → agenda
 
+Al cerrar sesión, Flask revoca la sesión actual en SQLite. Las sesiones caducan a las ocho horas.
+
 | Correo de demostración | Profesional | Agenda disponible |
 | --- | --- | --- |
 | `admin@demo.test` | Elena Vidal | Todas las citas y el profesional que atiende cada una |

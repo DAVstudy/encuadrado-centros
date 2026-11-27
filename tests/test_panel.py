@@ -101,6 +101,22 @@ def test_login_without_secret_is_unavailable(config, monkeypatch):
     assert client.get(f"/api/public/{booking.SLUG}").status_code == 200
 
 
+def test_logout_revokes_only_the_current_server_session(config):
+    app = create_app(config)
+    first, second = app.test_client(), app.test_client()
+    for client in (first, second):
+        assert login(client, ACCOUNTS[0][0]).status_code == 200
+    with closing(booking.connect(config["DATABASE"])) as db:
+        assert db.execute("SELECT COUNT(*) FROM panel_sessions").fetchone()[0] == 2
+        assert first.post("/api/session/logout", json={}).status_code == 204
+        assert db.execute("SELECT COUNT(*) FROM panel_sessions").fetchone()[0] == 1
+        assert first.get("/api/agenda").status_code == 401
+        assert second.get("/api/agenda").status_code == 200
+        with db:
+            db.execute("DELETE FROM panel_sessions")
+        assert second.get("/api/agenda").status_code == 401
+
+
 @pytest.mark.parametrize("payload", [[], {"email": 0, "password": False},
     {"email": "x" * 255, "password": DEMO_PASSWORD},
     {"email": "miembro@demo.test", "password": "x" * 257},
