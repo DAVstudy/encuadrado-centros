@@ -4,7 +4,7 @@ const roleLabels = { admin: 'Administrador', member: 'Miembro', limited: 'Limita
 type Account = { name: string; role: keyof typeof roleLabels }
 type Appointment = {
   id: number; starts_at: string; service_name: string; professional_name: string
-  patient_name: string; patient_email: string; patient_phone: string
+  patient_name: string; patient_email: string; patient_phone: string; cancelled_at: string | null
 }
 type CenterSettings = { name: string; description: string; opens_at: string; closes_at: string }
 const centerApi = '/api/center-settings'
@@ -245,6 +245,8 @@ export function Agenda() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
+  const [cancelling, setCancelling] = useState<number | null>(null)
+  const [cancelError, setCancelError] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -287,6 +289,26 @@ export function Agenda() {
     }
   }
 
+  async function cancelAppointment(id: number) {
+    if (cancelling !== null) return
+    setCancelling(id)
+    setCancelError('')
+    try {
+      const response = await post(`/api/appointments/${id}/cancel`, {})
+      if (response.status === 401) return window.location.replace('/iniciar-sesion')
+      if (!response.ok) throw new Error('Cancellation unavailable')
+      const { cancelled_at } = await response.json()
+      setAppointments(previous => previous?.map(appointment =>
+        appointment.id === id ? { ...appointment, cancelled_at } : appointment) ?? null)
+    } catch {
+      setCancelError('No se pudo cancelar la cita. Recarga la página para comprobar la agenda.')
+    } finally {
+      setCancelling(null)
+    }
+  }
+
+  const canCancel = account !== null && account.role !== 'limited'
+
   return <main>
     <h1>Agenda interna</h1>
     {account && <>
@@ -304,6 +326,7 @@ export function Agenda() {
         <thead><tr>
           <th scope="col">Fecha y hora</th><th scope="col">Paciente</th><th scope="col">Contacto</th>
           <th scope="col">Servicio</th>{account?.role === 'admin' && <th scope="col">Profesional</th>}
+          <th scope="col">Estado</th>{canCancel && <th scope="col">Acciones</th>}
         </tr></thead>
         <tbody>{appointments.map(appointment => {
           const [date, time] = appointment.starts_at.split('T')
@@ -313,9 +336,18 @@ export function Agenda() {
             <td>{appointment.patient_email}<br />{appointment.patient_phone}</td>
             <td>{appointment.service_name}</td>
             {account?.role === 'admin' && <td>{appointment.professional_name}</td>}
+            <td>{appointment.cancelled_at ? 'Cancelada' : 'Vigente'}</td>
+            {canCancel && <td>{appointment.cancelled_at ? '—' : <button type="button"
+              disabled={cancelling !== null} aria-label={`Cancelar la cita de ${appointment.patient_name} del ${date} ${time}`}
+              onClick={() => {
+                if (window.confirm('¿Cancelar esta cita? La hora volverá a estar disponible.')) {
+                  void cancelAppointment(appointment.id)
+                }
+              }}>{cancelling === appointment.id ? 'Cancelando…' : 'Cancelar'}</button>}</td>}
           </tr>
         })}</tbody>
       </table>}
+    {cancelError && <p role="alert">{cancelError}</p>}
     {account?.role === 'admin' && <><CenterEditor /><CatalogEditor /></>}
     <p><a href="/centros/centro-bienestar">Volver al perfil público</a></p>
   </main>

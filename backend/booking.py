@@ -33,6 +33,12 @@ def upgrade_service_names(db):
         db.execute("PRAGMA user_version = 1")
 
 
+def upgrade_appointments(db):
+    # Existing databases predate cancellation; add the column without touching stored appointments.
+    if "cancelled_at" not in {row["name"] for row in db.execute("PRAGMA table_info(appointments)")}:
+        db.execute("ALTER TABLE appointments ADD COLUMN cancelled_at TEXT")
+
+
 def connect(path):
     db = sqlite3.connect(path, timeout=5)
     db.row_factory = sqlite3.Row
@@ -68,7 +74,8 @@ def initialize(path):
                 service_id INTEGER NOT NULL REFERENCES services(id),
                 starts_at TEXT NOT NULL, ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
                 service_name TEXT NOT NULL, price_clp INTEGER NOT NULL,
-                patient_name TEXT NOT NULL, patient_email TEXT NOT NULL, patient_phone TEXT NOT NULL
+                patient_name TEXT NOT NULL, patient_email TEXT NOT NULL, patient_phone TEXT NOT NULL,
+                cancelled_at TEXT
             );
             CREATE INDEX IF NOT EXISTS appointments_by_professional_start
                 ON appointments (professional_id, starts_at);
@@ -82,6 +89,7 @@ def initialize(path):
         """)
         with db:
             upgrade_service_names(db)
+            upgrade_appointments(db)
 
 
 def database():
@@ -135,7 +143,7 @@ def active_services(db):
 def overlapping(db, professional_id, start, end):
     return db.execute(
         """SELECT starts_at, ends_at FROM appointments
-           WHERE professional_id = ? AND starts_at < ? AND ends_at > ?""",
+           WHERE professional_id = ? AND cancelled_at IS NULL AND starts_at < ? AND ends_at > ?""",
         (professional_id, end, start),
     )
 
