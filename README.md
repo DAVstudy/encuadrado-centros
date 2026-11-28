@@ -2,7 +2,7 @@
 
 Aplicación web en desarrollo para agendar servicios con profesionales asociados a un centro. Los pacientes podrán reservar una cita eligiendo el servicio que necesitan o al profesional de su preferencia. El equipo del centro podrá consultar su agenda y administrar el perfil público según los permisos asignados a cada cuenta.
 
-**Estado actual:** [H1: reserva pública desde el servicio (#1)](https://github.com/DAVstudy/encuadrado-centros/issues/1) permite reservar sin cuenta. [H2: inicio de sesión, roles y agenda interna (#2)](https://github.com/DAVstudy/encuadrado-centros/issues/2) permite al equipo consultar esas citas según RN-02. La entrada por profesional, la edición del centro y del catálogo y la cancelación quedan fuera de H2.
+**Estado actual:** se puede reservar sin cuenta [por servicio (H1, #1)](https://github.com/DAVstudy/encuadrado-centros/issues/1) o [por profesional (H3, #3)](https://github.com/DAVstudy/encuadrado-centros/issues/3). El equipo consulta esas citas en la [agenda interna (H2, #2)](https://github.com/DAVstudy/encuadrado-centros/issues/2) según su rol (RN-02). La edición del centro y del catálogo y la cancelación quedan fuera del alcance actual.
 
 ## Instalación
 
@@ -48,8 +48,9 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 ## Probar una reserva
 
 1. Abre `/centros/centro-bienestar` (también puedes entrar por `/`). La demo incluye cinco servicios y tres profesionales.
-2. Elige un servicio, un profesional y una fecha del próximo mes calendario. El horario de atención es de 09:00 a 18:00 todos los días, en hora local del centro.
-3. Elige una hora, ingresa datos de contacto ficticios y confirma. La página muestra la referencia de la cita. Si otra persona reservó ese bloque antes, se actualizan los horarios y puedes elegir otro sin volver a ingresar los datos.
+2. En **Deseas reservar por:**, la opción **Por servicio** aparece primero y está marcada por defecto. Elige un servicio y luego un profesional, o cambia a **Por profesional** para elegir primero a quién quieres ver y luego un servicio activo del centro (RN-03).
+3. Elige una fecha del próximo mes calendario y una hora disponible. El horario de atención es de 09:00 a 18:00 todos los días, en hora local del centro.
+4. Ingresa datos de contacto ficticios y confirma. La página muestra la referencia de la cita. Si otra persona reservó ese bloque antes, se actualizan los horarios y puedes elegir otro sin volver a ingresar los datos.
 
 La reserva pública funciona sin clave de sesión. Flask crea `instance/booking.sqlite3` al iniciar; el archivo queda fuera de Git y conserva las citas entre reinicios. H2 añade la tabla de cuentas sin modificar las reservas anteriores. Para usar otra base, configura `ENCUADRADO_DATABASE` con una ruta absoluta en un directorio escribible. Si falla la inicialización de la base de reservas, su API devuelve `503` hasta corregir el problema y reiniciar Flask; `/api/health` sigue comprobando que Flask responde.
 
@@ -75,7 +76,9 @@ python -m pytest -q
 npm --prefix frontend run build
 ```
 
-Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas y los conflictos de horario de H1.
+Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas y los conflictos de horario.
+
+Para verificar ambas entradas en el navegador, abre dos ventanas e inicia por servicio en una y por profesional en la otra. Elige el mismo servicio, profesional, día y hora en ambas. Confirma en la primera: en la segunda, la hora debe desaparecer tras intentar confirmar y los datos de contacto deben seguir disponibles al elegir otra hora.
 
 ## Reglas de negocio del MVP
 
