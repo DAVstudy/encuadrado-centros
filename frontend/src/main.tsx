@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Agenda, Login } from './panel'
 
 const api = '/api/public/centro-bienestar'
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' })
@@ -153,6 +154,7 @@ function App() {
   return (
     <main>
       <h1>{profile?.name ?? 'Encuadrado Centros'}</h1>
+      <nav><a href="/agenda">Agenda interna</a></nav>
       {profile ? <><p>{profile.description}</p><Booking profile={profile} /></>
         : failed ? <p role="alert">No se pudo cargar el perfil del centro. Recarga la página para volver a intentarlo.</p>
         : <p role="status">Cargando el perfil del centro…</p>}
@@ -160,4 +162,7 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+const path = window.location.pathname.replace(/\/$/, '')
+createRoot(document.getElementById('root')!).render(
+  path === '/agenda' ? <Agenda /> : path === '/iniciar-sesion' ? <Login /> : <App />,
+)
