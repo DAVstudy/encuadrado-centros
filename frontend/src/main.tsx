@@ -8,7 +8,7 @@ type Professional = { id: number; name: string }
 type Service = { id: number; name: string; price_clp: number; duration_minutes: number }
 type Profile = {
   name: string; description: string; services: Service[]; professionals: Professional[]
-  first_date: string; last_date: string
+  first_date: string; last_date: string; opens_at: string; closes_at: string
 }
 type Confirmation = {
   id: number; starts_at: string; ends_at: string; service_name: string
@@ -72,7 +72,8 @@ function Booking({ profile }: { profile: Profile }) {
           service_id: Number(service), professional_id: Number(professional), starts_at: start, ...contact,
         }),
       })
-      if (response.status === 409) {
+      const invalidSlot = response.status === 400 && (await response.json()).error === 'invalid_slot'
+      if (response.status === 409 || invalidSlot) {
         resetSlot()
         setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
         setRefresh(value => value + 1)
@@ -185,7 +186,11 @@ function App() {
     <main>
       <h1>{profile?.name ?? 'Encuadrado Centros'}</h1>
       <nav><a href="/agenda">Agenda interna</a></nav>
-      {profile ? <><p>{profile.description}</p><Booking profile={profile} /></>
+      {profile ? <>
+        {profile.description && <p>{profile.description}</p>}
+        <p>Horario diario: {profile.opens_at}–{profile.closes_at}</p>
+        <Booking profile={profile} />
+      </>
         : failed ? <p role="alert">No se pudo cargar el perfil del centro. Recarga la página para volver a intentarlo.</p>
         : <p role="status">Cargando el perfil del centro…</p>}
     </main>

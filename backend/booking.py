@@ -8,7 +8,6 @@ from flask import Blueprint, current_app, request
 
 
 SLUG = "centro-bienestar"
-OPEN, CLOSE = time(9), time(18)
 STEP = timedelta(minutes=15)
 api = Blueprint("booking", __name__, url_prefix=f"/api/public/{SLUG}")
 
@@ -43,6 +42,14 @@ def initialize(path):
     with closing(connect(path)) as db:
         db.executescript("""
             BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS center_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL,
+                description TEXT NOT NULL CHECK (length(description) <= 400),
+                opens_at TEXT NOT NULL, closes_at TEXT NOT NULL CHECK (closes_at > opens_at)
+            );
+            INSERT INTO center_settings VALUES
+                (1, 'Centro Bienestar', 'Reserva un servicio con nuestros profesionales de bienestar.', '09:00', '18:00')
+                ON CONFLICT(id) DO NOTHING;
             CREATE TABLE IF NOT EXISTS professionals (
                 id INTEGER PRIMARY KEY, name TEXT NOT NULL
             );
@@ -100,8 +107,13 @@ def timestamp(value):
     return value.isoformat(timespec="minutes")
 
 
-def slot_bounds(day):
-    return datetime.combine(day, OPEN), datetime.combine(day, CLOSE)
+def center_settings(db):
+    return dict(db.execute("SELECT name, description, opens_at, closes_at FROM center_settings WHERE id = 1").fetchone())
+
+
+def slot_bounds(db, day):
+    settings = center_settings(db)
+    return tuple(datetime.combine(day, time.fromisoformat(settings[field])) for field in ("opens_at", "closes_at"))
 
 
 def selection(db, service_id, professional_id):
@@ -123,8 +135,7 @@ def profile():
     first, last = booking_window()
     with database() as db:
         return {
-            "name": "Centro Bienestar",
-            "description": "Reserva un servicio con nuestros profesionales de bienestar.",
+            **center_settings(db),
             "services": [dict(row, name=service_label(row["name"])) for row in db.execute(
                 "SELECT id, name, price_clp, duration_minutes FROM services WHERE active = 1 ORDER BY id"
             )],
@@ -146,8 +157,8 @@ def availability():
     if not valid_id(service_id) or not valid_id(professional_id):
         return {"error": "invalid_selection"}, 400
 
-    start, close = slot_bounds(day)
     with database() as db:
+        start, close = slot_bounds(db, day)
         service, professional = selection(db, service_id, professional_id)
         if not service or not professional:
             return {"error": "invalid_selection"}, 400
@@ -193,14 +204,16 @@ def confirm_appointment():
         start = datetime.fromisoformat(raw_start)
     except (TypeError, ValueError):
         return {"error": "invalid_slot"}, 400
-    opening, closing_time = slot_bounds(start.date())
-    if start.tzinfo is not None or timestamp(start) != raw_start or start < opening or (start - opening) % STEP:
+    if start.tzinfo is not None or timestamp(start) != raw_start:
         return {"error": "invalid_slot"}, 400
 
     try:
         with database() as db, db:
             # Serialize writers before checking overlaps; a waiting writer reads the winner's commit.
             db.execute("BEGIN IMMEDIATE")
+            opening, closing_time = slot_bounds(db, start.date())
+            if start < opening or (start - opening) % STEP:
+                return {"error": "invalid_slot"}, 400
             service, professional = selection(db, service_id, professional_id)
             if not service or not professional:
                 return {"error": "invalid_selection"}, 400
