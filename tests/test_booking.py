@@ -132,8 +132,16 @@ def test_center_settings_persist_and_change_only_new_bookings(center_app):
 ])
 def test_public_booking_offers_the_current_demo_catalog(app, legacy_names):
     if legacy_names is not None:
+        existing = app.test_client().post(f"{PROFILE}/appointments", json=BOOKING)
+        assert existing.status_code == 201
         with closing(sqlite3.connect(app.config["DATABASE"])) as db, db:
             db.executemany("UPDATE services SET name = ? WHERE id = ?", zip(legacy_names, range(1, 6)))
+            db.execute("UPDATE appointments SET service_name = ? WHERE id = ?", (legacy_names[0], existing.json["id"]))
+            db.execute("PRAGMA user_version = 0")
+            snapshot = db.execute("SELECT * FROM appointments").fetchone()
+        app = create_app(app.config)
+        with closing(sqlite3.connect(app.config["DATABASE"])) as db:
+            assert db.execute("SELECT * FROM appointments").fetchone() == snapshot
 
     client = app.test_client()
     profile = client.get(PROFILE).json
@@ -142,13 +150,14 @@ def test_public_booking_offers_the_current_demo_catalog(app, legacy_names):
         "Sesión Psicológica", "Sesión Nutricional", "Sesión Kinesiológica", "Sesión Acupuntura",
         "Sesión Biomagnetismo",
     ]
-    confirmation = client.post(f"{PROFILE}/appointments", json=BOOKING)
+    confirmation = client.post(f"{PROFILE}/appointments", json={**BOOKING, "starts_at": f"{DAY}T10:00"})
     assert confirmation.status_code == 201
     assert confirmation.json["service_name"] == "Sesión Psicológica"
     with closing(sqlite3.connect(app.config["DATABASE"])) as db:
         names = tuple(name for (name,) in db.execute("SELECT name FROM services ORDER BY id"))
-        assert names == (legacy_names or tuple(service["name"] for service in profile["services"]))
-        assert db.execute("SELECT service_name FROM appointments").fetchone() == ("Sesión Psicológica",)
+        assert names == tuple(service["name"] for service in profile["services"])
+        assert db.execute("SELECT service_name FROM appointments WHERE id = ?",
+                          (confirmation.json["id"],)).fetchone() == ("Sesión Psicológica",)
 
 
 def test_public_booking_survives_app_restart(app):

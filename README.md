@@ -2,7 +2,7 @@
 
 Aplicación web en desarrollo para agendar servicios con profesionales asociados a un centro. Los pacientes podrán reservar una cita eligiendo el servicio que necesitan o al profesional de su preferencia. El equipo del centro podrá consultar su agenda y administrar el perfil público según los permisos asignados a cada cuenta.
 
-**Estado actual:** se puede reservar sin cuenta [por servicio (H1, #1)](https://github.com/DAVstudy/encuadrado-centros/issues/1) o [por profesional (H3, #3)](https://github.com/DAVstudy/encuadrado-centros/issues/3). El equipo consulta esas citas en la [agenda interna (H2, #2)](https://github.com/DAVstudy/encuadrado-centros/issues/2) según su rol (RN-02). La edición del centro y del catálogo y la cancelación quedan fuera del alcance actual.
+**Estado actual:** se puede reservar sin cuenta [por servicio (H1, #1)](https://github.com/DAVstudy/encuadrado-centros/issues/1) o [por profesional (H3, #3)](https://github.com/DAVstudy/encuadrado-centros/issues/3). El equipo consulta esas citas en la [agenda interna (H2, #2)](https://github.com/DAVstudy/encuadrado-centros/issues/2) según su rol (RN-02). El administrador puede editar el [perfil y horario (H4, #4)](https://github.com/DAVstudy/encuadrado-centros/issues/4) y gestionar el [catálogo (H5, #5)](https://github.com/DAVstudy/encuadrado-centros/issues/5). La cancelación queda fuera del MVP.
 
 ## Instalación
 
@@ -75,6 +75,12 @@ Al cerrar sesión, Flask revoca la sesión actual en SQLite. Las sesiones caduca
 2. Cambia el nombre, la descripción (hasta 400 caracteres) y el horario diario. Guarda los cambios.
 3. Abre `/centros/centro-bienestar`: la URL es la misma, pero muestra los nuevos datos y ofrece horas según el nuevo horario. Las citas previas siguen en la agenda.
 
+### Gestionar el catálogo de servicios
+
+1. Entra en `/agenda` como administrador y busca **Gestionar catálogo de servicios**. Crea un servicio con nombre, precio entero en CLP (puede ser 0) y duración entera en minutos (mayor que 0).
+2. Abre el perfil público y reserva el servicio. Edita su nombre, precio o duración desde la agenda; al volver a abrir el perfil, las nuevas reservas usan los datos actualizados. Si la duración no cabe en el horario, no se ofrecen horas para ese servicio.
+3. Retira el servicio: desaparece del perfil y ya no puede reservarse. Las citas anteriores siguen en la agenda y conservan su horario, nombre y precio originales.
+
 El inicio de cada bloque se calcula cada 15 minutos a partir de la hora de apertura. Las cuentas de miembro y limitado no tienen acceso a la edición.
 
 ## Verificación
@@ -127,6 +133,6 @@ La cancelación es el primer extra previsto. El calendario visual, los términos
 
 - **Un solo despliegue:** React con TypeScript y Vite se encarga de la interacción; Flask concentra la lógica de reservas y permisos y sirve el frontend compilado junto con `/api`. Los permisos se validan en Flask, no solo en la interfaz.
 - **Persistencia:** SQLite local, sin servicio externo. Los datos del paciente se guardan con la reserva y la disponibilidad se calcula a partir del horario, la duración y las citas existentes. Para verificar RN-06 y RN-11, la confirmación adquiere el bloqueo de escritura de SQLite con `BEGIN IMMEDIATE` antes de consultar solapamientos; guarda la cita en la misma transacción.
-- **Orden de entrega:** H1 cubre la reserva pública desde el servicio; H2 incorpora login, roles y agenda interna; H3 agrega la entrada por profesional; H4 incorpora la edición del perfil y horario del centro. La edición del catálogo queda para H5.
+- **Orden de entrega:** H1 cubre la reserva pública desde el servicio; H2 incorpora login, roles y agenda interna; H3 agrega la entrada por profesional; H4 incorpora la edición del perfil y horario del centro; H5 incorpora la gestión del catálogo.
 
 Estas reglas se actualizarán junto con la implementación si cambia algún supuesto o decisión.

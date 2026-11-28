@@ -7,7 +7,7 @@ from time import time
 from flask import Blueprint, current_app, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .booking import center_settings, connect, database
+from .booking import active_services, center_settings, connect, database, valid_id
 
 api = Blueprint("panel", __name__, url_prefix="/api")
 DEMO_ACCOUNTS = (
@@ -18,6 +18,7 @@ DEMO_ACCOUNTS = (
 ACCOUNT_QUERY = """SELECT a.professional_id, a.role, a.password_hash, p.name
                    FROM accounts a JOIN professionals p ON p.id = a.professional_id"""
 DAILY_TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+MAX_SAFE_INTEGER = 2**53 - 1  # Preserve exact values through JSON and the browser.
 
 
 def initialize(path, demo_password):
@@ -178,3 +179,46 @@ def edit_center():
         db.execute("""UPDATE center_settings SET name = ?, description = ?, opens_at = ?, closes_at = ?
                       WHERE id = 1""", (name.strip(), description, opens_at, closes_at))
         return center_settings(db)
+
+
+@api.route("/services", methods=["GET", "POST"])
+@api.route("/services/<int:service_id>", methods=["PUT", "DELETE"])
+def catalog(service_id=None):
+    account = active_account()
+    if account is None:
+        return {"error": "authentication_required"}, 401
+    if account["role"] != "admin":
+        return {"error": "forbidden"}, 403
+    if request.method in ("GET", "HEAD"):
+        with database() as db:
+            return {"services": active_services(db)}
+    if not request.is_json:
+        return {"error": "json_required"}, 415
+    if service_id is not None and not valid_id(service_id):
+        return {"error": "service_not_found"}, 404
+    if request.method == "DELETE":
+        with database() as db, db:
+            retired = db.execute("UPDATE services SET active = 0 WHERE id = ? AND active = 1", (service_id,))
+            return ("", 204) if retired.rowcount else ({"error": "service_not_found"}, 404)
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {"error": "invalid_service"}, 400
+    name, price, minutes = data.get("name"), data.get("price_clp"), data.get("duration_minutes")
+    if not valid_text(name) or not name.strip():
+        return {"error": "invalid_name"}, 400
+    if type(price) is not int or not 0 <= price <= MAX_SAFE_INTEGER:
+        return {"error": "invalid_price"}, 400
+    if type(minutes) is not int or not 1 <= minutes <= MAX_SAFE_INTEGER:
+        return {"error": "invalid_duration"}, 400
+
+    values = (name.strip(), price, minutes)
+    with database() as db, db:
+        if service_id is None:
+            created = db.execute("INSERT INTO services (name, price_clp, duration_minutes) VALUES (?, ?, ?)", values)
+            return dict(zip(("name", "price_clp", "duration_minutes"), values), id=created.lastrowid), 201
+        updated = db.execute("""UPDATE services SET name = ?, price_clp = ?, duration_minutes = ?
+                                WHERE id = ? AND active = 1""", (*values, service_id))
+        if not updated.rowcount:
+            return {"error": "service_not_found"}, 404
+        return dict(zip(("name", "price_clp", "duration_minutes"), values), id=service_id)

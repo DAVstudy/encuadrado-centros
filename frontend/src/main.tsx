@@ -72,11 +72,13 @@ function Booking({ profile }: { profile: Profile }) {
           service_id: Number(service), professional_id: Number(professional), starts_at: start, ...contact,
         }),
       })
-      const invalidSlot = response.status === 400 && (await response.json()).error === 'invalid_slot'
-      if (response.status === 409 || invalidSlot) {
+      const code = response.status === 400 ? (await response.json()).error : null
+      if (response.status === 409 || code === 'invalid_slot') {
         resetSlot()
         setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
         setRefresh(value => value + 1)
+      } else if (code === 'invalid_selection') {
+        setMessage('El servicio seleccionado ya no está disponible. Recarga la página para ver el catálogo actualizado.')
       } else if (response.ok) {
         setConfirmation(await response.json())
       } else {
@@ -99,6 +101,8 @@ function Booking({ profile }: { profile: Profile }) {
       <p>{clp.format(confirmation.price_clp)}</p>
     </section>
   )
+
+  if (!profile.services.length) return <p>No hay servicios disponibles para reservar.</p>
 
   const serviceField = (
     <p><label>Servicio{' '}
