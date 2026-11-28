@@ -27,6 +27,96 @@ def login(client, email, password=DEMO_PASSWORD):
     return client.post("/api/session", json={"email": email, "password": password})
 
 
+CATALOG = "/api/services"
+PUBLIC = f"/api/public/{booking.SLUG}"
+SERVICE = {"name": "Consulta general", "price_clp": 0, "duration_minutes": 45}
+
+
+@pytest.mark.parametrize("email,status", [(None, 401), ("miembro@demo.test", 403), ("limitado@demo.test", 403)])
+def test_catalog_is_admin_only(config, email, status):
+    client = create_app(config).test_client()
+    if email:
+        assert login(client, email).status_code == 200
+    before = client.get(PUBLIC).json["services"]
+    assert client.get(CATALOG).status_code == status
+    assert client.post(CATALOG, json=SERVICE).status_code == status
+    assert client.put(f"{CATALOG}/1", json=SERVICE).status_code == status
+    assert client.delete(f"{CATALOG}/1", json={}).status_code == status
+    assert client.get(PUBLIC).json["services"] == before
+
+
+def test_catalog_validation(config):
+    client = create_app(config).test_client()
+    assert login(client, "admin@demo.test").status_code == 200
+    before = client.get(PUBLIC).json["services"]
+    for field, value in [("name", "  "), ("price_clp", -1), ("price_clp", 1.5),
+                         ("price_clp", False), ("price_clp", 2**53), ("duration_minutes", 0),
+                         ("duration_minutes", 1.5), ("duration_minutes", True)]:
+        payload = {**SERVICE, field: value}
+        assert client.post(CATALOG, json=payload).status_code == 400
+        assert client.put(f"{CATALOG}/1", json=payload).status_code == 400
+    assert client.delete(f"{CATALOG}/1").status_code == 415
+    assert client.get(PUBLIC).json["services"] == before
+
+
+def test_service_longer_than_daily_schedule_cannot_be_booked(config):
+    client = create_app(config).test_client()
+    assert login(client, "admin@demo.test").status_code == 200
+    created = client.post(CATALOG, json={**SERVICE, "duration_minutes": 2**53 - 1})
+    assert created.status_code == 201
+    service_id = created.json["id"]
+    assert client.get(f"{PUBLIC}/availability?service_id={service_id}&professional_id=1&date=2026-06-01").json == {"slots": []}
+    response = client.post(f"{PUBLIC}/appointments", json={
+        "service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00",
+        "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100",
+    })
+    assert (response.status_code, response.json) == (400, {"error": "invalid_slot"})
+
+
+def test_catalog_lifecycle_preserves_confirmed_appointments(config):
+    app = create_app(config)
+    admin, public = app.test_client(), app.test_client()
+    assert login(admin, "admin@demo.test").status_code == 200
+    created = admin.post(CATALOG, json=SERVICE)
+    assert created.status_code == 201
+    service_id = created.json["id"]
+    assert created.json == {"id": service_id, **SERVICE}
+    assert created.json in public.get(PUBLIC).json["services"]
+    assert created.json in admin.get(CATALOG).json["services"]
+
+    payload = {"service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00",
+               "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100"}
+    confirmation = public.post(f"{PUBLIC}/appointments", json=payload)
+    snapshot = ("2026-06-01T09:00", "2026-06-01T09:45", SERVICE["name"], 0)
+    assert confirmation.status_code == 201
+    assert tuple(confirmation.json[key] for key in ("starts_at", "ends_at", "service_name", "price_clp")) == snapshot
+
+    path = f"{CATALOG}/{service_id}"
+    updated = {"name": "Kinesiología", "price_clp": 25000, "duration_minutes": 90}
+    assert admin.put(path, json=updated).json == {"id": service_id, **updated}
+    assert {"id": service_id, **updated} in create_app(config).test_client().get(PUBLIC).json["services"]
+    availability = f"{PUBLIC}/availability?service_id={service_id}&professional_id=1&date=2026-06-01"
+    assert public.get(availability).json["slots"][-1] == "2026-06-01T16:30"
+    payload["starts_at"] = "2026-06-01T16:30"
+    new_booking = public.post(f"{PUBLIC}/appointments", json=payload)
+    assert new_booking.status_code == 201
+    assert new_booking.json["ends_at"] == "2026-06-01T18:00"
+    assert new_booking.json["service_name"] == updated["name"]
+    assert new_booking.json["price_clp"] == updated["price_clp"]
+
+    assert admin.delete(path, json={}).status_code == 204
+    assert admin.put(path, json=SERVICE).status_code == 404
+    restarted = create_app(config).test_client()
+    assert service_id not in {service["id"] for service in restarted.get(PUBLIC).json["services"]}
+    assert restarted.get(availability).json == {"error": "invalid_selection"}
+    payload["starts_at"] = "2026-06-01T12:00"
+    assert restarted.post(f"{PUBLIC}/appointments", json=payload).json == {"error": "invalid_selection"}
+    with closing(booking.connect(config["DATABASE"])) as db:
+        rows = db.execute("SELECT starts_at, ends_at, service_name, price_clp FROM appointments ORDER BY id").fetchall()
+        assert [tuple(row) for row in rows] == [snapshot, ("2026-06-01T16:30", "2026-06-01T18:00", "Kinesiología", 25000)]
+    assert {row["service_name"] for row in admin.get("/api/agenda").json["appointments"]} == {"Consulta general", "Kinesiología"}
+
+
 @pytest.mark.parametrize("email,role,name", [(email, role, name) for email, role, _, name in ACCOUNTS])
 def test_login_and_logout(config, email, role, name):
     client = create_app(config).test_client()

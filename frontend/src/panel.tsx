@@ -130,6 +130,115 @@ function CenterEditor() {
   </section>
 }
 
+type Service = { id: number; name: string; price_clp: number; duration_minutes: number }
+const catalogApi = '/api/services'
+const catalogErrors: Record<string, string> = {
+  invalid_name: 'Ingresa el nombre del servicio.',
+  invalid_price: 'Ingresa un precio entero no negativo en CLP.',
+  invalid_duration: 'Ingresa una duración entera mayor que cero.',
+  service_not_found: 'El servicio ya no está activo. Recarga la página para actualizar el catálogo.',
+}
+
+function CatalogEditor() {
+  const [services, setServices] = useState<Service[] | null>(null)
+  const [editing, setEditing] = useState<Service | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(catalogApi, { signal: controller.signal }).then(async response => {
+      if (response.status === 401) return window.location.replace('/iniciar-sesion')
+      if (!response.ok) throw new Error('Catalog unavailable')
+      setServices((await response.json()).services)
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('No se pudo cargar el catálogo. Recarga la página para volver a intentarlo.')
+    })
+    return () => controller.abort()
+  }, [])
+
+  function selectService(service: Service | null) {
+    setEditing(service)
+    setError('')
+    setNotice('')
+  }
+
+  async function changeCatalog(method: 'POST' | 'PUT' | 'DELETE', id: number | undefined, data: object) {
+    if (saving) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await fetch(id === undefined ? catalogApi : `${catalogApi}/${id}`, {
+        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      })
+      if (response.status === 401) return window.location.replace('/iniciar-sesion')
+      if (response.status === 400 || response.status === 404) {
+        const { error: code } = await response.json()
+        setError(catalogErrors[code] ?? 'Revisa los datos del servicio y vuelve a intentarlo.')
+        return
+      }
+      if (!response.ok) throw new Error('Catalog update failed')
+      if (method === 'DELETE') {
+        setServices(previous => previous?.filter(service => service.id !== id) ?? null)
+        if (editing?.id === id) setEditing(null)
+        setNotice('Servicio retirado. Las citas confirmadas no cambiaron.')
+      } else {
+        const saved: Service = await response.json()
+        setServices(previous => !previous ? null : method === 'POST' ? [...previous, saved] :
+          previous.map(service => service.id === saved.id ? saved : service))
+        setEditing(saved)
+        setNotice(method === 'POST' ? 'Servicio creado.' : 'Cambios guardados.')
+      }
+    } catch {
+      setError('No se pudo confirmar el cambio. Recarga la página para comprobar el catálogo.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    void changeCatalog(editing ? 'PUT' : 'POST', editing?.id, {
+      name: form.get('name'), price_clp: Number(form.get('price')), duration_minutes: Number(form.get('minutes')),
+    })
+  }
+
+  return <section aria-labelledby="catalog-heading">
+    <h2 id="catalog-heading">Gestionar catálogo de servicios</h2>
+    {services ? <>
+      {services.length === 0 ? <p>No hay servicios activos.</p> : <ul>
+        {services.map(service => <li key={service.id}>
+          {service.name} · {service.price_clp} CLP · {service.duration_minutes} min{' '}
+          <button type="button" disabled={saving} onClick={() => selectService(service)}
+            aria-label={`Editar ${service.name}`}>Editar</button>{' '}
+          <button type="button" disabled={saving} aria-label={`Retirar ${service.name}`} onClick={() => {
+            if (window.confirm(`¿Retirar «${service.name}» de las nuevas reservas?`)) {
+              void changeCatalog('DELETE', service.id, {})
+            }
+          }}>Retirar</button>
+        </li>)}
+      </ul>}
+      <form key={editing?.id ?? 'new'} onSubmit={submit}>
+        <fieldset disabled={saving}>
+          <legend>{editing ? `Editar ${editing.name}` : 'Crear servicio'}</legend>
+          <p><label>Nombre <input name="name" defaultValue={editing?.name} required /></label></p>
+          <p><label>Precio (CLP) <input name="price" type="number" min="0" step="1"
+            max={Number.MAX_SAFE_INTEGER} defaultValue={editing?.price_clp} required /></label></p>
+          <p><label>Duración (minutos) <input name="minutes" type="number" min="1" step="1"
+            max={Number.MAX_SAFE_INTEGER} defaultValue={editing?.duration_minutes} required /></label></p>
+          <button type="submit">{editing ? 'Guardar cambios del servicio' : 'Crear servicio'}</button>{' '}
+          {editing && <button type="button" onClick={() => selectService(null)}>Nuevo servicio</button>}
+        </fieldset>
+      </form>
+    </> : !error && <p role="status">Cargando el catálogo…</p>}
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+  </section>
+}
+
 export function Agenda() {
   const [account, setAccount] = useState<Account | null>(null)
   const [appointments, setAppointments] = useState<Appointment[] | null>(null)
@@ -207,7 +316,7 @@ export function Agenda() {
           </tr>
         })}</tbody>
       </table>}
-    {account?.role === 'admin' && <CenterEditor />}
+    {account?.role === 'admin' && <><CenterEditor /><CatalogEditor /></>}
     <p><a href="/centros/centro-bienestar">Volver al perfil público</a></p>
   </main>
 }

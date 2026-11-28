@@ -11,7 +11,7 @@ SLUG = "centro-bienestar"
 STEP = timedelta(minutes=15)
 api = Blueprint("booking", __name__, url_prefix=f"/api/public/{SLUG}")
 
-# Read legacy demo catalogs without rewriting their rows or historical appointments.
+# Normalize legacy demo labels once, before administrators can customize the catalog.
 LEGACY_DEMO_SERVICE_NAMES = {
     "General consultation": "Sesión Psicológica",
     "Consulta general": "Sesión Psicológica",
@@ -26,8 +26,11 @@ LEGACY_DEMO_SERVICE_NAMES = {
 }
 
 
-def service_label(name):
-    return LEGACY_DEMO_SERVICE_NAMES.get(name, name)
+def upgrade_service_names(db):
+    if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+        db.executemany("UPDATE services SET name = ? WHERE name = ?",
+                       [(current, legacy) for legacy, current in LEGACY_DEMO_SERVICE_NAMES.items()])
+        db.execute("PRAGMA user_version = 1")
 
 
 def connect(path):
@@ -76,8 +79,9 @@ def initialize(path):
                 (3, 'Sesión Kinesiológica', 30000, 60), (4, 'Sesión Acupuntura', 18000, 20),
                 (5, 'Sesión Biomagnetismo', 40000, 75)
                 ON CONFLICT(id) DO NOTHING;
-            COMMIT;
         """)
+        with db:
+            upgrade_service_names(db)
 
 
 def database():
@@ -122,6 +126,12 @@ def selection(db, service_id, professional_id):
     return service, professional
 
 
+def active_services(db):
+    return [dict(row) for row in db.execute(
+        "SELECT id, name, price_clp, duration_minutes FROM services WHERE active = 1 ORDER BY id"
+    )]
+
+
 def overlapping(db, professional_id, start, end):
     return db.execute(
         """SELECT starts_at, ends_at FROM appointments
@@ -136,9 +146,7 @@ def profile():
     with database() as db:
         return {
             **center_settings(db),
-            "services": [dict(row, name=service_label(row["name"])) for row in db.execute(
-                "SELECT id, name, price_clp, duration_minutes FROM services WHERE active = 1 ORDER BY id"
-            )],
+            "services": active_services(db),
             "professionals": [dict(row) for row in db.execute("SELECT * FROM professionals ORDER BY id")],
             "first_date": first.isoformat(), "last_date": last.isoformat(),
         }
@@ -162,7 +170,10 @@ def availability():
         service, professional = selection(db, service_id, professional_id)
         if not service or not professional:
             return {"error": "invalid_selection"}, 400
-        duration = timedelta(minutes=service["duration_minutes"])
+        minutes = service["duration_minutes"]
+        if minutes > (close - start).total_seconds() // 60:
+            return {"slots": []}
+        duration = timedelta(minutes=minutes)
         busy = list(overlapping(db, professional_id, timestamp(start), timestamp(close)))
 
     slots = []
@@ -219,13 +230,14 @@ def confirm_appointment():
                 return {"error": "invalid_selection"}, 400
             if not bookable_day(start.date()) or start >= closing_time:
                 return {"error": "invalid_slot"}, 400
-            end = start + timedelta(minutes=service["duration_minutes"])
-            if end > closing_time:
+            minutes = service["duration_minutes"]
+            if minutes > (closing_time - start).total_seconds() // 60:
                 return {"error": "invalid_slot"}, 400
+            end = start + timedelta(minutes=minutes)
             starts_at, ends_at = timestamp(start), timestamp(end)
             if overlapping(db, professional_id, starts_at, ends_at).fetchone():
                 return {"error": "slot_unavailable"}, 409
-            service_name = service_label(service["name"])
+            service_name = service["name"]
             appointment = db.execute(
                 """INSERT INTO appointments (professional_id, service_id, starts_at, ends_at,
                        service_name, price_clp, patient_name, patient_email, patient_phone)
