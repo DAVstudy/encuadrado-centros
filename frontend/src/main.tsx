@@ -14,8 +14,10 @@ type Confirmation = {
   id: number; starts_at: string; ends_at: string; service_name: string
   professional_name: string; price_clp: number
 }
+type BookingEntry = 'service' | 'professional'
 
 function Booking({ profile }: { profile: Profile }) {
+  const [entry, setEntry] = useState<BookingEntry>('service')
   const [service, setService] = useState('')
   const [professional, setProfessional] = useState('')
   const [day, setDay] = useState('')
@@ -47,6 +49,14 @@ function Booking({ profile }: { profile: Profile }) {
     setStart('')
     setMessage('')
     setAvailabilityError(false)
+  }
+
+  function changeEntry(next: BookingEntry) {
+    setEntry(next)
+    setService('')
+    setProfessional('')
+    setDay('')
+    resetSlot()
   }
 
   async function confirm(event: FormEvent<HTMLFormElement>) {
@@ -89,29 +99,49 @@ function Booking({ profile }: { profile: Profile }) {
     </section>
   )
 
+  const serviceField = (
+    <p><label>Servicio{' '}
+      <select required value={service} onChange={event => {
+        setService(event.target.value)
+        if (entry === 'service') setProfessional('')
+        setDay('')
+        resetSlot()
+      }}>
+        <option value="">Elige un servicio</option>
+        {profile.services.map(item => <option key={item.id} value={item.id}>
+          {item.name} · {item.duration_minutes} min · {clp.format(item.price_clp)}
+        </option>)}
+      </select>
+    </label></p>
+  )
+  const professionalField = (
+    <p><label>Profesional{' '}
+      <select required value={professional} onChange={event => {
+        setProfessional(event.target.value)
+        if (entry === 'professional') setService('')
+        setDay('')
+        resetSlot()
+      }}>
+        <option value="">Elige un profesional</option>
+        {profile.professionals.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label></p>
+  )
+
   return (
     <form onSubmit={confirm}>
       <fieldset disabled={saving}>
         <legend>Reservar una cita</legend>
-        <p><label>Servicio{' '}
-          <select required value={service} onChange={event => {
-            setService(event.target.value); setProfessional(''); setDay(''); resetSlot()
-          }}>
-            <option value="">Elige un servicio</option>
-            {profile.services.map(item => <option key={item.id} value={item.id}>
-              {item.name} · {item.duration_minutes} min · {clp.format(item.price_clp)}
-            </option>)}
-          </select>
-        </label></p>
-        {service && <p><label>Professional{' '}
-          <select required value={professional} onChange={event => {
-            setProfessional(event.target.value); setDay(''); resetSlot()
-          }}>
-            <option value="">Elige un profesional</option>
-            {profile.professionals.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label></p>}
-        {professional && <p><label>Fecha{' '}
+        <fieldset>
+          <legend>Deseas reservar por:</legend>
+          <label><input type="radio" name="booking-entry" checked={entry === 'service'}
+            onChange={() => changeEntry('service')} /> Por servicio</label>{' '}
+          <label><input type="radio" name="booking-entry" checked={entry === 'professional'}
+            onChange={() => changeEntry('professional')} /> Por profesional</label>
+        </fieldset>
+        {entry === 'professional' ? <>{professionalField}{professional && serviceField}</>
+          : <>{serviceField}{service && professionalField}</>}
+        {service && professional && <p><label>Fecha{' '}
           <input type="date" required min={profile.first_date} max={profile.last_date} value={day}
             onChange={event => { setDay(event.target.value); resetSlot() }} />
         </label></p>}
