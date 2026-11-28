@@ -1,3 +1,4 @@
+import re
 from contextlib import closing
 from hashlib import sha256
 from secrets import token_urlsafe
@@ -6,7 +7,7 @@ from time import time
 from flask import Blueprint, current_app, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .booking import connect, database
+from .booking import center_settings, connect, database
 
 api = Blueprint("panel", __name__, url_prefix="/api")
 DEMO_ACCOUNTS = (
@@ -16,6 +17,7 @@ DEMO_ACCOUNTS = (
 )
 ACCOUNT_QUERY = """SELECT a.professional_id, a.role, a.password_hash, p.name
                    FROM accounts a JOIN professionals p ON p.id = a.professional_id"""
+DAILY_TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 
 def initialize(path, demo_password):
@@ -141,3 +143,38 @@ def agenda():
     with database() as db:
         rows = db.execute(query + " ORDER BY a.starts_at, a.id", params)
         return {"appointments": [dict(row) for row in rows]}
+
+
+def valid_text(value):
+    return isinstance(value, str) and not re.search(r"[\x00\ud800-\udfff]", value)
+
+
+@api.route("/center-settings", methods=["GET", "PUT"])
+def edit_center():
+    account = active_account()
+    if account is None:
+        return {"error": "authentication_required"}, 401
+    if account["role"] != "admin":
+        return {"error": "forbidden"}, 403
+    if request.method != "PUT":
+        with database() as db:
+            return center_settings(db)
+
+    if not request.is_json:
+        return {"error": "json_required"}, 415
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {"error": "invalid_center_settings"}, 400
+    name, description = data.get("name"), data.get("description")
+    if not valid_text(name) or not name.strip():
+        return {"error": "invalid_name"}, 400
+    if not valid_text(description) or len(description) > 400:
+        return {"error": "invalid_description"}, 400
+    opens_at, closes_at = data.get("opens_at"), data.get("closes_at")
+    if not all(isinstance(value, str) and DAILY_TIME.fullmatch(value) for value in (opens_at, closes_at)) or opens_at >= closes_at:
+        return {"error": "invalid_schedule"}, 400
+
+    with database() as db, db:
+        db.execute("""UPDATE center_settings SET name = ?, description = ?, opens_at = ?, closes_at = ?
+                      WHERE id = 1""", (name.strip(), description, opens_at, closes_at))
+        return center_settings(db)

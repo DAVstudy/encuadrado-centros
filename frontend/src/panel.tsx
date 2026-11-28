@@ -6,6 +6,13 @@ type Appointment = {
   id: number; starts_at: string; service_name: string; professional_name: string
   patient_name: string; patient_email: string; patient_phone: string
 }
+type CenterSettings = { name: string; description: string; opens_at: string; closes_at: string }
+const centerApi = '/api/center-settings'
+const settingsErrors: Record<string, string> = {
+  invalid_name: 'Ingresa el nombre del centro.',
+  invalid_description: 'La descripción admite hasta 400 caracteres.',
+  invalid_schedule: 'La hora de apertura debe ser anterior a la de cierre.',
+}
 
 function post(path: string, data: object) {
   return fetch(path, {
@@ -49,6 +56,78 @@ export function Login() {
     {error && <p role="alert">{error}</p>}
     <p><a href="/centros/centro-bienestar">Volver al perfil público</a></p>
   </main>
+}
+
+function CenterEditor() {
+  const [settings, setSettings] = useState<CenterSettings | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(centerApi, { signal: controller.signal }).then(async response => {
+      if (response.status === 401) return window.location.replace('/iniciar-sesion')
+      if (!response.ok) throw new Error('Center settings unavailable')
+      setSettings(await response.json())
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('No se pudo cargar el perfil. Recarga la página para volver a intentarlo.')
+    })
+    return () => controller.abort()
+  }, [])
+
+  function update(field: keyof CenterSettings, value: string) {
+    setSettings(previous => previous && { ...previous, [field]: value })
+    setSaved(false)
+    setError('')
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!settings || saving) return
+    setSaving(true)
+    setSaved(false)
+    setError('')
+    try {
+      const response = await fetch(centerApi, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings),
+      })
+      if (response.status === 401) return window.location.replace('/iniciar-sesion')
+      if (response.status === 400) {
+        const { error: code } = await response.json()
+        setError(settingsErrors[code] ?? 'Revisa los datos del centro y vuelve a intentarlo.')
+      } else if (!response.ok) {
+        throw new Error('Center settings not saved')
+      } else {
+        setSettings(await response.json())
+        setSaved(true)
+      }
+    } catch {
+      setError('No se pudo confirmar el guardado. Vuelve a intentarlo.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <section aria-labelledby="center-heading">
+    <h2 id="center-heading">Editar perfil y horario del centro</h2>
+    {settings ? <form onSubmit={save}>
+      <fieldset disabled={saving}>
+        <legend>Perfil público y horario diario</legend>
+        <p><label>Nombre del centro <input required value={settings.name}
+          onChange={event => update('name', event.target.value)} /></label></p>
+        <p><label>Descripción (hasta 400 caracteres) <textarea value={settings.description}
+          onChange={event => update('description', event.target.value)} /></label></p>
+        <p><label>Apertura <input type="time" required value={settings.opens_at}
+          onChange={event => update('opens_at', event.target.value)} /></label></p>
+        <p><label>Cierre <input type="time" required value={settings.closes_at}
+          onChange={event => update('closes_at', event.target.value)} /></label></p>
+        <button type="submit">{saving ? 'Guardando…' : 'Guardar cambios'}</button>
+      </fieldset>
+    </form> : !error && <p role="status">Cargando el perfil del centro…</p>}
+    {error && <p role="alert">{error}</p>}
+    {saved && <p role="status">Cambios guardados. El nuevo horario se aplica a las nuevas reservas.</p>}
+  </section>
 }
 
 export function Agenda() {
@@ -128,6 +207,7 @@ export function Agenda() {
           </tr>
         })}</tbody>
       </table>}
+    {account?.role === 'admin' && <CenterEditor />}
     <p><a href="/centros/centro-bienestar">Volver al perfil público</a></p>
   </main>
 }

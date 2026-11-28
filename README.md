@@ -49,7 +49,7 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 
 1. Abre `/centros/centro-bienestar` (también puedes entrar por `/`). La demo incluye cinco servicios y tres profesionales.
 2. En **Deseas reservar por:**, la opción **Por servicio** aparece primero y está marcada por defecto. Elige un servicio y luego un profesional, o cambia a **Por profesional** para elegir primero a quién quieres ver y luego un servicio activo del centro (RN-03).
-3. Elige una fecha del próximo mes calendario y una hora disponible. El horario de atención es de 09:00 a 18:00 todos los días, en hora local del centro.
+3. Elige una fecha del próximo mes calendario y una hora disponible. El horario inicial es de 09:00 a 18:00 todos los días, en hora local del centro; el administrador puede cambiarlo.
 4. Ingresa datos de contacto ficticios y confirma. La página muestra la referencia de la cita. Si otra persona reservó ese bloque antes, se actualizan los horarios y puedes elegir otro sin volver a ingresar los datos.
 
 La reserva pública funciona sin clave de sesión. Flask crea `instance/booking.sqlite3` al iniciar; el archivo queda fuera de Git y conserva las citas entre reinicios. H2 añade la tabla de cuentas sin modificar las reservas anteriores. Para usar otra base, configura `ENCUADRADO_DATABASE` con una ruta absoluta en un directorio escribible. Si falla la inicialización de la base de reservas, su API devuelve `503` hasta corregir el problema y reiniciar Flask; `/api/health` sigue comprobando que Flask responde.
@@ -68,6 +68,14 @@ Al cerrar sesión, Flask revoca la sesión actual en SQLite. Las sesiones caduca
 2. Abre **Agenda interna** (`/agenda`). Sin sesión te lleva a `/iniciar-sesion`. Entra como miembro con la contraseña usada al crear la demo (`echo "$ENCUADRADO_DEMO_PASSWORD"` en la terminal de Flask si sigues usando el valor inicial). Comprueba el rol, paciente, correo, teléfono, fecha, hora y servicio.
 3. Cierra sesión y entra como limitado: no debe aparecer la reserva de Mateo. Si creas otra reserva pública con Inés, aparecerá en su agenda, sin controles de edición.
 4. Cierra sesión y entra como administrador: deben aparecer ambas citas, cada una con el profesional correspondiente. Cierra sesión y vuelve a abrir `/agenda`: debe pedir acceso otra vez.
+
+### Editar el perfil y el horario
+
+1. Entra en `/agenda` como administrador y busca la sección **Editar perfil y horario del centro**.
+2. Cambia el nombre, la descripción (hasta 400 caracteres) y el horario diario. Guarda los cambios.
+3. Abre `/centros/centro-bienestar`: la URL es la misma, pero muestra los nuevos datos y ofrece horas según el nuevo horario. Las citas previas siguen en la agenda.
+
+El inicio de cada bloque se calcula cada 15 minutos a partir de la hora de apertura. Las cuentas de miembro y limitado no tienen acceso a la edición.
 
 ## Verificación
 
@@ -105,7 +113,8 @@ Estas reglas describen el comportamiento previsto y sus identificadores permiten
 - **Idioma:** la aplicación se presenta en español. El MVP no incluye selector de idioma.
 - **Perfil público:** el paciente puede empezar por el servicio o por el profesional. Ambos caminos convergen en el mismo selector de día y hora y en el mismo formulario. Se muestran las horas de un día a la vez y no se envían notificaciones. La URL se deriva del nombre inicial del centro.
 - **Panel:** requiere iniciar sesión con correo y contraseña, permite cerrar sesión y muestra el rol activo. El supuesto detrás de RN-02 es que el limitado es un profesional con acceso de solo lectura a su propia agenda, no un inspector del centro.
-- **Horario:** se usa el mismo horario de atención todos los días. Para el MVP, el mes reservable se calcula con la fecha local del servidor. Las horas de las citas se guardan y muestran tal como se eligen, sin conversión de zonas horarias.
+- **Horario:** se usa el mismo horario de atención todos los días. La apertura y el cierre deben ocurrir dentro del mismo día calendario, entre las 00:00 y las 23:59, con la apertura estrictamente antes del cierre. No se admiten horarios que crucen la medianoche: por ejemplo, abrir a las 12:00 y cerrar a las 02:00 se rechaza porque ese cierre correspondería al día siguiente.
+- **Fecha y hora de las reservas:** para el MVP, el mes reservable se calcula con la fecha local del servidor. Las horas de las citas se guardan y muestran tal como se eligen, sin conversión de zonas horarias.
 - **Datos de demostración:** tres profesionales (uno por rol al activar las cuentas demo) y cinco servicios con duraciones variadas. Las citas de prueba se crean desde el flujo público.
 
 ### Deseables
@@ -118,6 +127,6 @@ La cancelación es el primer extra previsto. El calendario visual, los términos
 
 - **Un solo despliegue:** React con TypeScript y Vite se encarga de la interacción; Flask concentra la lógica de reservas y permisos y sirve el frontend compilado junto con `/api`. Los permisos se validan en Flask, no solo en la interfaz.
 - **Persistencia:** SQLite local, sin servicio externo. Los datos del paciente se guardan con la reserva y la disponibilidad se calcula a partir del horario, la duración y las citas existentes. Para verificar RN-06 y RN-11, la confirmación adquiere el bloqueo de escritura de SQLite con `BEGIN IMMEDIATE` antes de consultar solapamientos; guarda la cita en la misma transacción.
-- **Orden de entrega:** H1 cubre la reserva pública desde el servicio; H2 incorpora login, roles y agenda interna; H3 agrega la entrada por profesional. La edición del centro y del catálogo queda para después.
+- **Orden de entrega:** H1 cubre la reserva pública desde el servicio; H2 incorpora login, roles y agenda interna; H3 agrega la entrada por profesional; H4 incorpora la edición del perfil y horario del centro. La edición del catálogo queda para H5.
 
 Estas reglas se actualizarán junto con la implementación si cambia algún supuesto o decisión.

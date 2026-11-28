@@ -21,6 +21,11 @@ BOOKING = {
     "patient_email": "patient@example.test",
     "patient_phone": "+56912345678",
 }
+SETTINGS = "/api/center-settings"
+UPDATED_CENTER = {
+    "name": "Centro Armonía", "description": "á" * 400,
+    "opens_at": "10:05", "closes_at": "11:00",
+}
 
 
 @pytest.fixture
@@ -37,6 +42,87 @@ def available(client, **overrides):
     response = client.get(f"{PROFILE}/availability", query_string=query)
     assert response.status_code == 200
     return response.json["slots"]
+
+
+@pytest.fixture
+def center_app(app, monkeypatch):
+    monkeypatch.setenv("ENCUADRADO_DEMO_PASSWORD", "center-test-password")
+    return create_app({**app.config, "SECRET_KEY": "center-test-secret"})
+
+
+def center_client(app, role):
+    client = app.test_client()
+    if role:
+        assert client.post("/api/session", json={
+            "email": f"{role}@demo.test", "password": "center-test-password",
+        }).status_code == 200
+    return client
+
+
+@pytest.mark.parametrize(("role", "status"), [(None, 401), ("miembro", 403), ("limitado", 403)])
+def test_center_settings_are_admin_only(center_app, role, status):
+    client = center_client(center_app, role)
+    baseline = client.get(PROFILE).json
+    assert client.get(SETTINGS).status_code == status
+    assert client.put(SETTINGS, json=UPDATED_CENTER).status_code == status
+    assert client.get(PROFILE).json == baseline
+
+
+@pytest.mark.parametrize(("fields", "error"), [
+    ({"name": "  "}, "invalid_name"),
+    ({"description": "a" * 401}, "invalid_description"),
+    ({"description": None}, "invalid_description"),
+    ({"opens_at": "9:00"}, "invalid_schedule"),
+    ({"closes_at": "24:00"}, "invalid_schedule"),
+    ({"closes_at": "10:05"}, "invalid_schedule"),
+    ({"closes_at": "09:00"}, "invalid_schedule"),
+])
+def test_invalid_center_settings_leave_public_profile_unchanged(center_app, fields, error):
+    admin = center_client(center_app, "admin")
+    baseline = admin.get(PROFILE).json
+    response = admin.put(SETTINGS, json={**UPDATED_CENTER, **fields})
+    assert response.status_code == 400
+    assert response.json == {"error": error}
+    assert admin.get(PROFILE).json == baseline
+
+
+def test_center_settings_persist_and_change_only_new_bookings(center_app):
+    admin = center_client(center_app, "admin")
+    public = center_app.test_client()
+    initial = admin.get(SETTINGS)
+    assert initial.status_code == 200
+    assert initial.json == {
+        "name": "Centro Bienestar", "description": "Reserva un servicio con nuestros profesionales de bienestar.",
+        "opens_at": "09:00", "closes_at": "18:00",
+    }
+    assert BOOKING["starts_at"] in available(public)
+    previous = public.post(f"{PROFILE}/appointments", json=BOOKING)
+    assert previous.status_code == 201
+    before = admin.get("/api/agenda").json
+
+    saved = admin.put(SETTINGS, json=UPDATED_CENTER)
+    assert saved.status_code == 200
+    assert saved.json == UPDATED_CENTER
+    assert admin.get(SETTINGS).json == UPDATED_CENTER
+    assert admin.get("/api/agenda").json == before
+
+    restarted = create_app(center_app.config).test_client()
+    profile = restarted.get(PROFILE)
+    assert profile.status_code == 200
+    assert {key: profile.json[key] for key in UPDATED_CENTER} == UPDATED_CENTER
+    assert available(restarted) == [f"{DAY}T10:05", f"{DAY}T10:20"]
+    for time in ("09:00", "10:35"):
+        rejected = restarted.post(f"{PROFILE}/appointments", json={**BOOKING, "starts_at": f"{DAY}T{time}"})
+        assert rejected.status_code == 400
+        assert rejected.json == {"error": "invalid_slot"}
+    assert admin.get("/api/agenda").json == before
+    with closing(booking.connect(center_app.config["DATABASE"])) as db:
+        assert [tuple(row) for row in db.execute("SELECT id, starts_at, ends_at, service_name, price_clp FROM appointments")] == [
+            tuple(previous.json[key] for key in ("id", "starts_at", "ends_at", "service_name", "price_clp")),
+        ]
+    confirmed = restarted.post(f"{PROFILE}/appointments", json={**BOOKING, "starts_at": f"{DAY}T10:05"})
+    assert confirmed.status_code == 201
+    assert confirmed.json["ends_at"] == f"{DAY}T10:35"
 
 
 @pytest.mark.parametrize("legacy_names", [
@@ -171,6 +257,39 @@ def test_public_booking_does_not_expose_appointment_listing(app):
     client = app.test_client()
     assert client.get("/api/appointments").status_code == 404
     assert client.get(f"{PROFILE}/appointments").status_code == 405
+
+
+def test_booking_preserves_selection_error_precedence_at_closing(app):
+    response = app.test_client().post(f"{PROFILE}/appointments", json={
+        **BOOKING, "service_id": 999, "starts_at": f"{DAY}T18:00",
+    })
+    assert (response.status_code, response.json) == (400, {"error": "invalid_selection"})
+
+
+def test_booking_waits_for_committed_center_schedule(center_app, monkeypatch):
+    assert BOOKING["starts_at"] in available(center_app.test_client())
+    begin_attempted = Event()
+    real_connect = booking.connect
+
+    def traced_connect(path):
+        db = real_connect(path)
+        db.set_trace_callback(lambda sql: begin_attempted.set() if sql == "BEGIN IMMEDIATE" else None)
+        return db
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with closing(real_connect(center_app.config["DATABASE"])) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.execute("UPDATE center_settings SET opens_at = '12:07', closes_at = '13:07' WHERE id = 1")
+            monkeypatch.setattr(booking, "connect", traced_connect)
+            pending = pool.submit(center_app.test_client().post, f"{PROFILE}/appointments", json=BOOKING)
+            assert begin_attempted.wait(3)
+            assert not pending.done()
+            writer.commit()
+            response = pending.result(timeout=5)
+
+    assert (response.status_code, response.json) == (400, {"error": "invalid_slot"})
+    with closing(real_connect(center_app.config["DATABASE"])) as db:
+        assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize("invalid_fields", [
