@@ -15,6 +15,7 @@ PROFILE = "/api/public/centro-bienestar"
 DAY = "2027-01-04"
 BOOKING = {
     "service_id": 1,
+    "expected_price_clp": 25000,
     "professional_id": 1,
     "starts_at": f"{DAY}T09:00",
     "patient_name": "Demo Patient",
@@ -259,6 +260,37 @@ def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_star
     with closing(sqlite3.connect(app.config["DATABASE"])) as db:
         assert db.execute("SELECT id, starts_at, patient_email FROM appointments").fetchall() == [
             (winner.json["id"], BOOKING["starts_at"], first_email),
+        ]
+
+
+def test_price_change_requires_confirmation_of_current_price(center_app):
+    public = center_app.test_client()
+    admin = center_client(center_app, "admin")
+    url = f"{PROFILE}/appointments"
+    service = public.get(PROFILE).json["services"][0]
+    stale = {**BOOKING, "expected_price_clp": service["price_clp"]}
+    changes = {key: service[key] for key in ("name", "duration_minutes")}
+    assert admin.put("/api/services/1", json={**changes, "price_clp": 30000}).status_code == 200
+    assert admin.put("/api/services/1", json={**changes, "price_clp": 0}).status_code == 200
+
+    before = center_app.config["DATABASE"].read_bytes()
+    for prior_price in (stale["expected_price_clp"], 30000):
+        response = public.post(url, json={**stale, "expected_price_clp": prior_price})
+        assert (response.status_code, response.json) == (409, {"error": "price_changed", "price_clp": 0})
+    missing = dict(stale)
+    del missing["expected_price_clp"]
+    for payload in (missing, {**stale, "expected_price_clp": False}, {**stale, "expected_price_clp": "0"}):
+        response = public.post(url, json=payload)
+        assert (response.status_code, response.json) == (400, {"error": "invalid_expected_price"})
+    assert center_app.config["DATABASE"].read_bytes() == before
+    with closing(booking.connect(center_app.config["DATABASE"])) as db:
+        assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
+
+    accepted = public.post(url, json={**stale, "expected_price_clp": 0})
+    assert accepted.status_code == 201 and accepted.json["price_clp"] == 0
+    with closing(booking.connect(center_app.config["DATABASE"])) as db:
+        assert [tuple(row) for row in db.execute("SELECT price_clp, patient_email FROM appointments")] == [
+            (0, BOOKING["patient_email"]),
         ]
 
 

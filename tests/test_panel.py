@@ -67,7 +67,7 @@ def test_service_longer_than_daily_schedule_cannot_be_booked(config):
     service_id = created.json["id"]
     assert client.get(f"{PUBLIC}/availability?service_id={service_id}&professional_id=1&date=2026-06-01").json == {"slots": []}
     response = client.post(f"{PUBLIC}/appointments", json={
-        "service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00",
+        "service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00", "expected_price_clp": 0,
         "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100",
     })
     assert (response.status_code, response.json) == (400, {"error": "invalid_slot"})
@@ -84,7 +84,7 @@ def test_catalog_lifecycle_preserves_confirmed_appointments(config):
     assert created.json in public.get(PUBLIC).json["services"]
     assert created.json in admin.get(CATALOG).json["services"]
 
-    payload = {"service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00",
+    payload = {"service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00", "expected_price_clp": 0,
                "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100"}
     confirmation = public.post(f"{PUBLIC}/appointments", json=payload)
     snapshot = ("2026-06-01T09:00", "2026-06-01T09:45", SERVICE["name"], 0)
@@ -98,6 +98,7 @@ def test_catalog_lifecycle_preserves_confirmed_appointments(config):
     availability = f"{PUBLIC}/availability?service_id={service_id}&professional_id=1&date=2026-06-01"
     assert public.get(availability).json["slots"][-1] == "2026-06-01T16:30"
     payload["starts_at"] = "2026-06-01T16:30"
+    payload["expected_price_clp"] = updated["price_clp"]
     new_booking = public.post(f"{PUBLIC}/appointments", json=payload)
     assert new_booking.status_code == 201
     assert new_booking.json["ends_at"] == "2026-06-01T18:00"
@@ -139,7 +140,7 @@ def test_login_and_logout(config, email, role, name):
 
 def reserve(client, professional_id, minute):
     payload = {
-        "professional_id": professional_id, "service_id": 1,
+        "professional_id": professional_id, "service_id": 1, "expected_price_clp": 25000,
         "starts_at": f"2026-06-01T{minute}", "patient_name": f"Paciente {professional_id}",
         "patient_email": f"paciente{professional_id}@example.test", "patient_phone": "555-0100",
     }
@@ -324,7 +325,7 @@ def test_cancelled_appointment_releases_the_slot_for_new_bookings(config):
     assert cancel(admin, appointment["id"], json={}).status_code == 200
     assert "2026-06-01T09:00" in public.get(availability).json["slots"]
     rebooked = public.post(f"/api/public/{booking.SLUG}/appointments", json={
-        "service_id": 1, "professional_id": 1, "starts_at": "2026-06-01T09:00",
+        "service_id": 1, "professional_id": 1, "starts_at": "2026-06-01T09:00", "expected_price_clp": 25000,
         "patient_name": "Otro Paciente", "patient_email": "otro@example.test", "patient_phone": "555-0101",
     })
     assert rebooked.status_code == 201
