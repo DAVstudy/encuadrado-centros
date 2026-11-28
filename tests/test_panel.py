@@ -103,18 +103,24 @@ def test_login_without_secret_is_unavailable(config, monkeypatch):
 
 def test_logout_revokes_only_the_current_server_session(config):
     app = create_app(config)
-    first, second = app.test_client(), app.test_client()
-    for client in (first, second):
+    current = app.test_client()
+    same_session = app.test_client()
+    other_session = app.test_client()
+    for client in (current, other_session):
         assert login(client, ACCOUNTS[0][0]).status_code == 200
-    with closing(booking.connect(config["DATABASE"])) as db:
-        assert db.execute("SELECT COUNT(*) FROM panel_sessions").fetchone()[0] == 2
-        assert first.post("/api/session/logout", json={}).status_code == 204
-        assert db.execute("SELECT COUNT(*) FROM panel_sessions").fetchone()[0] == 1
-        assert first.get("/api/agenda").status_code == 401
-        assert second.get("/api/agenda").status_code == 200
-        with db:
-            db.execute("DELETE FROM panel_sessions")
-        assert second.get("/api/agenda").status_code == 401
+
+    cookie_name = app.config["SESSION_COOKIE_NAME"]
+    original_cookie = current.get_cookie(cookie_name)
+    assert original_cookie is not None
+    # Keep the same session in a separate cookie jar so logout cannot clear it there.
+    same_session.set_cookie(cookie_name, original_cookie.value)
+    assert same_session.get("/api/agenda").status_code == 200
+
+    assert current.post("/api/session/logout", json={}).status_code == 204
+    assert current.get_cookie(cookie_name) is None
+    response = same_session.get("/api/agenda")
+    assert (response.status_code, response.json) == (401, {"error": "authentication_required"})
+    assert other_session.get("/api/agenda").status_code == 200
 
 
 @pytest.mark.parametrize("payload", [[], {"email": 0, "password": False},
