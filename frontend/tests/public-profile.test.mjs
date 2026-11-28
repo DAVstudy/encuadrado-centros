@@ -10,13 +10,15 @@ import ts from 'typescript'
 const require = createRequire(import.meta.url)
 
 // Compile the actual component in memory; do not generate files in the worktree.
-function components() {
-  const source = readFileSync(new URL('../src/PublicProfile.tsx', import.meta.url), 'utf8')
+function components(file = new URL('../src/PublicProfile.tsx', import.meta.url)) {
+  const source = readFileSync(file, 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS },
   })
   const module = { exports: {} }
-  const resolve = name => name.endsWith('.jpg') ? `/assets/${basename(name)}` : require(name)
+  const resolve = name => /\.(jpg|png|svg)$/.test(name)
+    ? `/assets/${basename(name)}`
+    : name.startsWith('./') ? components(new URL(`${name}.tsx`, file)) : require(name)
   new Function('require', 'module', 'exports', outputText)(resolve, module, module.exports)
   return module.exports
 }
@@ -44,14 +46,53 @@ test('uses current center, hours and all supplied services with prices and durat
   assert.ok(!html.includes('09:00'))
 })
 
-test('shows existing professional names, fictional imagery and initials for missing images', () => {
+test('shows existing professional names, supplied imagery and initials for missing images', () => {
   const { PublicProfile } = components()
   const html = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice }))
   assert.ok(html.includes('Elena Vidal'))
   assert.ok(html.includes('Ana Pérez'))
   assert.ok(html.includes('/assets/elena-demo.jpg'))
   assert.match(html, />AP</)
-  assert.match(html, /[Ii]mágenes.*ficticias/)
+  assert.ok(!html.includes('generadas con IA'))
+})
+
+test('navigation has the supplied logo and four icons without losing accessible destinations', () => {
+  const { PublicProfile } = components()
+  const html = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice }))
+  const header = html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? ''
+  assert.match(header, /src="\/assets\/logo-demo.png"/)
+  for (const [label, target, icon] of [
+    ['Servicios', '#servicios', 'cuidado-de-la-salud.png'],
+    ['Profesionales', '#profesionales', 'equipo-medico.png'],
+    ['Agendar una cita', '#reservar', 'agenda.png'],
+    ['Acceso Profesionales', '/agenda', 'administracion.png'],
+  ]) {
+    const link = header.match(new RegExp(`<a[^>]*href="${target}"[^>]*>[\\s\\S]*?<\\/a>`))?.[0] ?? ''
+    assert.ok(link.includes(`aria-label="${label}"`), `Missing accessible name: ${label}`)
+    assert.ok(link.includes(`/assets/${icon}`), `Missing supplied icon: ${icon}`)
+  }
+})
+
+test('standalone hero uses current center data without visible fictional-image captions', () => {
+  const { PublicHero } = components(new URL('../src/PublicHero.tsx', import.meta.url))
+  const html = renderToStaticMarkup(createElement(PublicHero, { profile }))
+  assert.match(html, /<h1[^>]*id="public-title"[^>]*>Centro de prueba<\/h1>/)
+  assert.ok(html.includes(profile.description))
+  assert.ok(html.includes('10:00'))
+  assert.ok(html.includes('17:30'))
+  assert.ok(!html.includes('figcaption'))
+  assert.ok(!html.includes('generada con IA'))
+})
+
+test('service headings keep duration inside the title and preserve the user scheduling buttons', () => {
+  const { PublicProfile } = components()
+  const html = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice }))
+  assert.match(html, /<h3 class="public-service-heading"><span[^>]*>Sesión Psicológica<\/span>\s*<span class="public-duration">30 min<\/span><\/h3>/)
+  assert.match(html, /<a class="public-button" href="#reservar"[^>]*>Agendar<\/a>/)
+  assert.ok(html.includes('Contamos con distintos servicios enfocados en tu bienestar'))
+  assert.ok(html.includes('Profesionales con trayectoria clínica'))
+  assert.ok(html.includes('Medicina Integrativa'))
+  assert.ok(!html.includes('Imagen ficticia'))
 })
 
 test('booking links reach the existing booking region without replacing its child', () => {

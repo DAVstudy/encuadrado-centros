@@ -112,7 +112,9 @@ npm --prefix frontend run build
 
 El perfil público usa una paleta naranja y muestra el centro, el equipo y los servicios con sus precios y duraciones desde Flask. Las imágenes locales del centro y los retratos son material ficticio generado con IA para la demo; no representan identidades verificadas. Los profesionales sin retrato disponible muestran sus iniciales, también si falla la carga de la imagen.
 
-Los enlaces «Ir a reservar» llevan al formulario existente, sin seleccionar automáticamente un servicio o profesional ni borrar sus datos. El rediseño del formulario, del acceso y de la agenda queda para los siguientes bloques. No se incorporan datos ni lógica de reservas del prototipo visual.
+Los botones «Agendar» llevan al formulario existente, sin seleccionar automáticamente un servicio o profesional ni borrar sus datos. El rediseño del formulario, del acceso y de la agenda queda para los siguientes bloques. No se incorporan datos ni lógica de reservas del prototipo visual.
+
+En móvil, la cabecera muestra el logo y los iconos de servicios, profesionales, reserva y acceso del equipo; los enlaces conservan sus nombres accesibles. En escritorio muestra sus etiquetas. La presentación del centro está separada en `PublicHero.tsx`, con un título centrado de `2rem` en pantallas pequeñas. Las tarjetas de servicios ocupan el espacio disponible de cada fila y las del equipo centran su contenido. La tipografía usa una única familia del sistema en todo el perfil público.
 
 Para revisar este bloque, abre `/centros/centro-bienestar` en escritorio y móvil. Comprueba las tarjetas, precios, duración y horario, los enlaces de navegación y que el formulario conserve los datos al volver desde otra sección. Las pruebas de renderizado no sustituyen esta comprobación en navegador.
 

@@ -1,8 +1,13 @@
 import { useState, type ReactNode } from 'react'
-import clinicImage from './assets/clinic-demo.jpg'
+import { PublicHero } from './PublicHero'
 import elenaImage from './assets/elena-demo.jpg'
 import mateoImage from './assets/mateo-demo.jpg'
 import inesImage from './assets/ines-demo.jpg'
+import logo from './assets/logo-demo.png'
+import servicesIcon from './assets/icons/cuidado-de-la-salud.png'
+import teamIcon from './assets/icons/equipo-medico.png'
+import bookingIcon from './assets/icons/agenda.png'
+import accessIcon from './assets/icons/administracion.png'
 
 export type PublicProfileData = {
   name: string; description: string; opens_at: string; closes_at: string
@@ -39,68 +44,67 @@ export function PublicProfile({ profile, failed = false, formatPrice, children }
     <div className="public-profile">
       <a className="public-skip-link" href="#contenido">Saltar al contenido</a>
       <header className="public-header">
-        <a className="public-brand" href="#contenido">{profile?.name ?? 'Encuadrado Centros'}</a>
+        <a className="public-brand" href="#contenido" aria-label={profile?.name ?? 'Encuadrado Centros'}>
+          <img className="public-logo" src={logo} alt="" width="48" height="48" />
+          <span className="public-brand-name">{profile?.name ?? 'Encuadrado Centros'}</span>
+        </a>
         <nav aria-label="Navegación del centro">
           {profile && <>
-            <a href="#servicios">Servicios</a>
-            <a href="#profesionales">Profesionales</a>
-            <a className="public-button" href="#reservar">Agendar una cita</a>
+            <a href="#servicios" aria-label="Servicios">
+              <img className="public-nav-icon" src={servicesIcon} alt="" width="24" height="24" />
+              <span className="public-nav-label">Servicios</span>
+            </a>
+            <a href="#profesionales" aria-label="Profesionales">
+              <img className="public-nav-icon" src={teamIcon} alt="" width="24" height="24" />
+              <span className="public-nav-label">Profesionales</span>
+            </a>
+            <a className="public-button" href="#reservar" aria-label="Agendar una cita">
+              <img className="public-nav-icon" src={bookingIcon} alt="" width="24" height="24" />
+              <span className="public-nav-label">Agendar una cita</span>
+            </a>
           </>}
-          <a href="/agenda">Agenda interna</a>
+          <a className="public-button public-button-secondary" href="/agenda" aria-label="Acceso Profesionales">
+            <img className="public-nav-icon" src={accessIcon} alt="" width="24" height="24" />
+            <span className="public-nav-label">Acceso Profesionales</span>
+          </a>
         </nav>
       </header>
       <main id="contenido" tabIndex={-1}>
         {profile ? <>
-          <section className="public-hero public-container" aria-labelledby="public-title">
-            <div>
-              <p className="public-eyebrow">Un espacio para tu bienestar</p>
-              <h1 id="public-title">{profile.name}</h1>
-              {profile.description && <p className="public-intro">{profile.description}</p>}
-              <div className="public-actions">
-                <a className="public-button" href="#reservar">Agendar una cita</a>
-                <a className="public-button public-button-secondary" href="#profesionales">Conoce al equipo</a>
-              </div>
-              <p className="public-hours">Horario diario: <strong>{profile.opens_at}–{profile.closes_at}</strong></p>
-            </div>
-            <figure>
-              <img className="public-clinic-image" src={clinicImage} alt="Espacio de atención ilustrativo"
-                width="1200" height="900" decoding="async" />
-              <figcaption>Imagen ficticia generada con IA para esta demo.</figcaption>
-            </figure>
-          </section>
+          <PublicHero profile={profile} />
           <section id="servicios" className="public-services" aria-labelledby="services-title">
             <div className="public-container">
-              <p className="public-eyebrow">Encuentra tu próxima atención</p>
               <h2 id="services-title">Nuestros servicios</h2>
-              <p>Revisa los precios y la duración antes de elegir tu cita.</p>
+              <p>Contamos con distintos servicios enfocados en tu bienestar</p>
               <div className="public-card-grid">
                 {profile.services.map(service => <article className="public-card" key={service.id}>
-                  <p className="public-duration">{service.duration_minutes} min</p>
-                  <h3>{service.name}</h3>
+                  <h3 className="public-service-heading">
+                    <span>{service.name}</span>
+                    <span className="public-duration">{service.duration_minutes} min</span>
+                  </h3>
                   <p className="public-price">{formatPrice(service.price_clp)}</p>
-                  <a href="#reservar" aria-label={`Ir al formulario de reserva: ${service.name}`}>Ir a reservar <span aria-hidden="true">↗</span></a>
+                  <a className="public-button" href="#reservar" aria-label={`Ir al formulario de reserva: ${service.name}`}>Agendar</a>
                 </article>)}
               </div>
               {!profile.services.length && <p>No hay servicios disponibles para reservar.</p>}
             </div>
           </section>
           <section id="profesionales" className="public-container public-team" aria-labelledby="team-title">
-            <p className="public-eyebrow">Conoce a quienes te acompañan</p>
             <h2 id="team-title">Nuestro equipo</h2>
-            <p>Imágenes de profesionales ficticias, generadas con IA para esta demo.</p>
+            <p>Profesionales con trayectoria clínica comprometidos con una atención cercana y basada en evidencia.</p>
             <div className="public-card-grid">
               {profile.professionals.map(professional => <article className="public-card" key={professional.id}>
                 <ProfessionalAvatar {...professional} />
                 <h3>{professional.name}</h3>
-                <a href="#reservar" aria-label={`Ir al formulario de reserva: ${professional.name}`}>Ir a reservar <span aria-hidden="true">↗</span></a>
+                <p className="public-eyebrow">Medicina Integrativa</p>
+                <a className="public-button" href="#reservar" aria-label={`Ir al formulario de reserva: ${professional.name}`}>Agendar</a>
               </article>)}
             </div>
             {!profile.professionals.length && <p>No hay profesionales disponibles.</p>}
           </section>
           <section id="reservar" className="public-booking public-container" aria-labelledby="booking-title">
             <div className="public-booking-heading">
-              <p className="public-eyebrow">El siguiente paso, a tu ritmo</p>
-              <h2 id="booking-title">Reserva tu próxima cita</h2>
+              <h2 id="booking-title">Agenda tu próxima cita</h2>
               <p>Elige por servicio o por profesional y consulta los horarios disponibles.</p>
             </div>
             <div className="public-booking-form">{children}</div>
@@ -114,7 +118,7 @@ export function PublicProfile({ profile, failed = false, formatPrice, children }
       </main>
       <footer className="public-footer">
         <p>{profile?.name ?? 'Encuadrado Centros'}</p>
-        <a href="/agenda">Acceso del equipo</a>
+        <a href="/agenda">Acceso Profesionales</a>
       </footer>
     </div>
   )
