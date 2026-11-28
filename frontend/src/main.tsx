@@ -23,7 +23,7 @@ function Booking({ profile }: { profile: Profile }) {
   const [professional, setProfessional] = useState('')
   const [day, setDay] = useState('')
   const [start, setStart] = useState('')
-  const [contact, setContact] = useState({ patient_name: '', patient_email: '', patient_phone: '' })
+  const [contact, setContact] = useState({ patient_name: '', patient_email: '', patient_phone: '', patient_rut: '' })
   const [slots, setSlots] = useState<string[] | null>(null)
   const [availabilityError, setAvailabilityError] = useState(false)
   const [refresh, setRefresh] = useState(0)
@@ -76,16 +76,23 @@ function Booking({ profile }: { profile: Profile }) {
           expected_price_clp: displayedPrice(selectedService), ...contact,
         }),
       })
-      const problem = response.status === 400 || response.status === 409 ? await response.json().catch(() => null) : null
+      const problem = response.status === 400 || response.status === 409 || response.status === 503
+        ? await response.json().catch(() => null) : null
       if (problem?.error === 'price_changed') {
         setUpdatedPrices(previous => ({ ...previous, [selectedService.id]: problem.price_clp }))
         setMessage(`El precio cambió a ${clp.format(problem.price_clp)}. Revisa el nuevo precio y confirma de nuevo si estás de acuerdo.`)
       } else if (response.status === 409 || problem?.error === 'invalid_slot') {
         resetSlot()
-        setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
+        setMessage(problem?.reason === 'patient_overlap'
+          ? 'El horario que elegiste se cruza con otra cita que ya tienes agendada. Elige un horario que no se solape; tus datos se conservan en el formulario.'
+          : 'Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
         setRefresh(value => value + 1)
       } else if (problem?.error === 'invalid_selection') {
         setMessage('El servicio seleccionado ya no está disponible. Recarga la página para ver el catálogo actualizado.')
+      } else if (problem?.error === 'invalid_rut') {
+        setMessage('Revisa el RUT y su dígito verificador.')
+      } else if (problem?.error === 'booking_unavailable') {
+        setMessage('El centro no puede recibir reservas ahora. Contacta al centro; no necesitas cambiar tu RUT.')
       } else if (response.ok) {
         setConfirmation(await response.json())
       } else {
@@ -169,6 +176,8 @@ function Booking({ profile }: { profile: Profile }) {
             </label></p>)}
         {message && <p role="alert">{message}</p>}
         {start && <>
+          <p><label>RUT <input required maxLength={32} placeholder="12.345.678-5" value={contact.patient_rut}
+            onChange={event => setContact({ ...contact, patient_rut: event.target.value })} /></label></p>
           <p><label>Nombre <input autoComplete="name" required maxLength={120} value={contact.patient_name}
             onChange={event => setContact({ ...contact, patient_name: event.target.value })} /></label></p>
           <p><label>Correo electrónico <input type="email" autoComplete="email" required maxLength={254} value={contact.patient_email}

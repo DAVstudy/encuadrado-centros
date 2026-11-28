@@ -17,6 +17,7 @@ def create_app(config=None) -> Flask:
         DATABASE=os.environ.get("ENCUADRADO_DATABASE") or Path(app.instance_path) / "booking.sqlite3",
         TODAY=date.today,
         SECRET_KEY=os.environ.get("ENCUADRADO_SECRET_KEY"),
+        PATIENT_RUT_KEY=os.environ.get("ENCUADRADO_PATIENT_RUT_KEY"),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
         SESSION_COOKIE_SECURE=os.environ.get("ENCUADRADO_SECURE_COOKIE") == "1",

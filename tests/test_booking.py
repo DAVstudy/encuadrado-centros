@@ -1,3 +1,4 @@
+import hmac
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -21,7 +22,9 @@ BOOKING = {
     "patient_name": "Demo Patient",
     "patient_email": "patient@example.test",
     "patient_phone": "+56912345678",
+    "patient_rut": "12.345.678-5",
 }
+RUT_KEY = "test-only-patient-rut-key"
 SETTINGS = "/api/center-settings"
 UPDATED_CENTER = {
     "name": "Centro Armonía", "description": "á" * 400,
@@ -35,6 +38,7 @@ def app(tmp_path):
         "TESTING": True,
         "DATABASE": tmp_path / "test.sqlite3",
         "TODAY": lambda: date(2026, 12, 31),
+        "PATIENT_RUT_KEY": RUT_KEY,
     })
 
 
@@ -202,7 +206,8 @@ def test_booking_window_uses_server_local_date(tmp_path, monkeypatch):
             return cls(2040, 1, 31)
 
     monkeypatch.setattr(backend, "date", FrozenLocalDate, raising=False)
-    client = create_app({"TESTING": True, "DATABASE": tmp_path / "center.sqlite3"}).test_client()
+    client = create_app({"TESTING": True, "DATABASE": tmp_path / "center.sqlite3",
+                         "PATIENT_RUT_KEY": RUT_KEY}).test_client()
     profile = client.get(PROFILE).json
     assert (profile["first_date"], profile["last_date"]) == ("2040-02-01", "2040-02-29")
     assert client.post(f"{PROFILE}/appointments", json={
@@ -214,7 +219,9 @@ def test_booking_window_uses_server_local_date(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("second_start", ["09:00", "09:15"])
-def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_start, monkeypatch):
+@pytest.mark.parametrize("second_professional", [1, 2])
+def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_start, second_professional,
+                                                               monkeypatch):
     first_checked, second_attempting, release_first = Event(), Event(), Event()
     first_email, second_email = "first@example.test", "second@example.test"
     real_connect, real_overlapping = booking.connect, booking.overlapping
@@ -232,15 +239,15 @@ def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_star
             assert release_first.wait(4)
         return rows
 
-    def confirm(start, email):
+    def confirm(start, email, professional):
         return app.test_client().post(f"{PROFILE}/appointments", json={
-            **BOOKING, "starts_at": f"{DAY}T{start}", "patient_email": email,
+            **BOOKING, "starts_at": f"{DAY}T{start}", "patient_email": email, "professional_id": professional,
         })
 
     monkeypatch.setattr(booking, "connect", connect)
     monkeypatch.setattr(booking, "overlapping", overlapping)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(confirm, "09:00", first_email)
+        first = pool.submit(confirm, "09:00", first_email, 1)
         try:
             # Pause the first request after its overlap query and before its INSERT.
             assert first_checked.wait(3)
@@ -248,7 +255,7 @@ def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_star
                 with pytest.raises(sqlite3.OperationalError) as error:
                     db.execute("BEGIN IMMEDIATE")
                 assert error.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
-            second = pool.submit(confirm, second_start, second_email)
+            second = pool.submit(confirm, second_start, second_email, second_professional)
             assert second_attempting.wait(3)
             assert not second.done()
         finally:
@@ -256,11 +263,74 @@ def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_star
         winner, conflict = first.result(timeout=6), second.result(timeout=6)
 
     assert winner.status_code == 201
-    assert (conflict.status_code, conflict.json) == (409, {"error": "slot_unavailable"})
+    expected = {"error": "slot_unavailable"}
+    if second_professional != 1:
+        expected["reason"] = "patient_overlap"
+    assert (conflict.status_code, conflict.json) == (409, expected)
     with closing(sqlite3.connect(app.config["DATABASE"])) as db:
         assert db.execute("SELECT id, starts_at, patient_email FROM appointments").fetchall() == [
             (winner.json["id"], BOOKING["starts_at"], first_email),
         ]
+
+
+@pytest.mark.parametrize("rut", [None, "12.345.678-9", "１２３４５６７８-5"])
+def test_booking_rejects_invalid_rut(app, rut):
+    payload = dict(BOOKING)
+    if rut is None:
+        del payload["patient_rut"]
+    else:
+        payload["patient_rut"] = rut
+    response = app.test_client().post(f"{PROFILE}/appointments", json=payload)
+    assert (response.status_code, response.json) == (400, {"error": "invalid_rut"})
+    with closing(booking.connect(app.config["DATABASE"])) as db:
+        assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
+
+
+def test_patient_overlap_uses_declared_rut_not_email_and_ignores_cancelled(center_app):
+    url = f"{PROFILE}/appointments"
+    client = center_app.test_client()
+    first = client.post(url, json={**BOOKING, "patient_rut": "123.456-0"})
+    assert first.status_code == 201
+    assert not {"patient_rut", "patient_rut_digest"} & first.json.keys()
+    payload = {**BOOKING, "patient_rut": "1234560", "service_id": 2, "professional_id": 2,
+               "expected_price_clp": 35000,
+               "patient_email": "different@example.test"}
+    restarted = create_app(center_app.config).test_client()
+    before = center_app.config["DATABASE"].read_bytes()
+    conflict = restarted.post(url, json=payload)
+    assert (conflict.status_code, conflict.json) == (
+        409, {"error": "slot_unavailable", "reason": "patient_overlap"},
+    )
+    assert center_app.config["DATABASE"].read_bytes() == before
+    distinct = client.post(url, json={**BOOKING, "professional_id": 3, "patient_rut": "6-k"})
+    assert distinct.status_code == 201
+    consecutive = client.post(url, json={**payload, "starts_at": f"{DAY}T09:30"})
+    assert consecutive.status_code == 201
+    admin = center_client(center_app, "admin")
+    assert admin.post(f"/api/appointments/{first.json['id']}/cancel", json={}).status_code == 200
+    assert client.post(url, json={**payload, "service_id": 1, "expected_price_clp": 25000}).status_code == 201
+    agenda = admin.get("/api/agenda").json["appointments"]
+    assert all(not {"patient_rut", "patient_rut_digest"} & row.keys() for row in agenda)
+    with closing(booking.connect(center_app.config["DATABASE"])) as db:
+        digests = [row[0] for row in db.execute("SELECT patient_rut_digest FROM appointments ORDER BY id")]
+        same_patient = hmac.digest(RUT_KEY.encode(), b"123456-0", "sha256")
+        other_patient = hmac.digest(RUT_KEY.encode(), b"6-K", "sha256")
+        assert digests == [same_patient, other_patient, same_patient, same_patient]
+    assert b"1234560" not in center_app.config["DATABASE"].read_bytes()
+    assert b"123.456-0" not in center_app.config["DATABASE"].read_bytes()
+
+
+def test_booking_fails_closed_without_rut_key(app):
+    app.config["PATIENT_RUT_KEY"] = None
+    response = app.test_client().post(f"{PROFILE}/appointments", json=BOOKING)
+    assert (response.status_code, response.json) == (503, {"error": "booking_unavailable"})
+    with closing(booking.connect(app.config["DATABASE"])) as db:
+        assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
+    app.config["PATIENT_RUT_KEY"] = RUT_KEY
+    confirmed = app.test_client().post(f"{PROFILE}/appointments", json=BOOKING)
+    assert confirmed.status_code == 201
+    with closing(booking.connect(app.config["DATABASE"])) as db:
+        assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 1
 
 
 def test_price_change_requires_confirmation_of_current_price(center_app):

@@ -15,14 +15,19 @@ python -m pip install -r requirements.txt
 npm --prefix frontend ci
 ```
 
-Para habilitar el panel y crear las cuentas de demostración, configura estas variables en la terminal donde iniciarás Flask:
+Para habilitar las reservas y el panel, configura estas variables en la terminal donde iniciarás Flask:
 
 ```sh
 export ENCUADRADO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+export ENCUADRADO_PATIENT_RUT_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export ENCUADRADO_DEMO_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(18))')"
 ```
 
 Usa los valores solo en tu entorno local; no los guardes en Git. Conserva la misma clave de sesión entre reinicios si quieres mantener las sesiones. Las cuentas demo se crean solo si faltan y guardan hashes; cambiar `ENCUADRADO_DEMO_PASSWORD` no cambia las contraseñas ya guardadas. Usa una base nueva para otra demo sin tocar las reservas de la anterior. No habilites estas cuentas con contraseña compartida en un entorno público. Para probar detrás de HTTPS, configura `ENCUADRADO_SECURE_COOKIE=1`.
+
+Usa la misma `ENCUADRADO_PATIENT_RUT_KEY` para todos los procesos y reinicios que compartan la base. Sin ella no se pueden confirmar citas; reemplazarla impide comparar los RUT nuevos con los identificadores anteriores. Es independiente de la clave de sesión.
+
+Si una reserva con RUT válido devuelve `503 booking_unavailable`, comprueba que `ENCUADRADO_PATIENT_RUT_KEY` esté configurada **en la misma terminal o proceso que ejecuta Flask**, y reinicia el servidor conservando el valor que corresponda a esa base. No cambies la clave para intentar resolver errores de validación del RUT: eso rompe la comparación con reservas anteriores.
 
 ## Desarrollo con Vite
 
@@ -50,13 +55,15 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 1. Abre `/centros/centro-bienestar` (también puedes entrar por `/`). La demo incluye cinco servicios y tres profesionales.
 2. En **Deseas reservar por:**, la opción **Por servicio** aparece primero y está marcada por defecto. Elige un servicio y luego un profesional, o cambia a **Por profesional** para elegir primero a quién quieres ver y luego un servicio activo del centro (RN-03).
 3. Elige una fecha del próximo mes calendario y una hora disponible. El horario inicial es de 09:00 a 18:00 todos los días, en hora local del centro; el administrador puede cambiarlo.
-4. Ingresa datos de contacto ficticios y confirma. La página muestra la referencia de la cita. Si otra persona reservó ese bloque antes, se actualizan los horarios y puedes elegir otro sin volver a ingresar los datos.
+4. Ingresa datos de contacto ficticios y un RUT con dígito verificador válido; luego confirma. Si el bloque se ocupó o el RUT ya tiene una cita activa que se cruza, puedes elegir otra hora sin volver a ingresar tus datos.
+
+Si el horario elegido se cruza total o parcialmente con otra cita activa del RUT declarado, el aviso dice «El horario que elegiste se cruza con otra cita que ya tienes agendada». Si se ocupó la agenda del profesional, se mantiene el aviso de horario no disponible.
 
 Si el precio cambió desde que abriste el formulario, la cita no se guarda. Revisa el precio actualizado en el servicio seleccionado y en el aviso; vuelve a confirmar si estás de acuerdo. Los datos ingresados se conservan y el botón solo dice «Confirmar cita».
 
 Al desplegar este cambio, publica frontend y API juntos. Recarga los formularios abiertos antes del despliegue: la API ahora exige que la confirmación incluya `expected_price_clp`, el precio entero en CLP que se mostró al paciente.
 
-La reserva pública funciona sin clave de sesión. Flask crea `instance/booking.sqlite3` al iniciar; el archivo queda fuera de Git y conserva las citas entre reinicios. H2 añade la tabla de cuentas sin modificar las reservas anteriores. Para usar otra base, configura `ENCUADRADO_DATABASE` con una ruta absoluta en un directorio escribible. Si falla la inicialización de la base de reservas, su API devuelve `503` hasta corregir el problema y reiniciar Flask; `/api/health` sigue comprobando que Flask responde.
+La reserva pública no requiere una sesión. Para comparar los RUT declarados, Flask solo guarda un identificador derivado con la clave del servidor; eso no verifica la identidad. Las citas antiguas sin identificador siguen ocupando la agenda del profesional. Flask crea `instance/booking.sqlite3` al iniciar; el archivo queda fuera de Git y conserva las citas entre reinicios. H2 añade la tabla de cuentas sin modificar las reservas anteriores. Para usar otra base, configura `ENCUADRADO_DATABASE` con una ruta absoluta en un directorio escribible. Si falla la inicialización de la base de reservas, su API devuelve `503` hasta corregir el problema y reiniciar Flask; `/api/health` sigue comprobando que Flask responde.
 
 ## Verificar reserva pública → agenda
 

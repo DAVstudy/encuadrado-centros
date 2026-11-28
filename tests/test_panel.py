@@ -19,6 +19,7 @@ ACCOUNTS = [
 @pytest.fixture
 def config(tmp_path, monkeypatch):
     monkeypatch.setenv("ENCUADRADO_SECRET_KEY", "fixture-only-session-key")
+    monkeypatch.setenv("ENCUADRADO_PATIENT_RUT_KEY", "fixture-only-patient-key")
     monkeypatch.setenv("ENCUADRADO_DEMO_PASSWORD", DEMO_PASSWORD)
     return {"TESTING": True, "DATABASE": tmp_path / "booking.sqlite3", "TODAY": lambda: date(2026, 5, 5)}
 
@@ -69,6 +70,7 @@ def test_service_longer_than_daily_schedule_cannot_be_booked(config):
     response = client.post(f"{PUBLIC}/appointments", json={
         "service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00", "expected_price_clp": 0,
         "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100",
+        "patient_rut": "12.345.678-5",
     })
     assert (response.status_code, response.json) == (400, {"error": "invalid_slot"})
 
@@ -84,8 +86,10 @@ def test_catalog_lifecycle_preserves_confirmed_appointments(config):
     assert created.json in public.get(PUBLIC).json["services"]
     assert created.json in admin.get(CATALOG).json["services"]
 
-    payload = {"service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00", "expected_price_clp": 0,
-               "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100"}
+    payload = {"service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00",
+               "expected_price_clp": 0,
+               "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100",
+               "patient_rut": "12.345.678-5"}
     confirmation = public.post(f"{PUBLIC}/appointments", json=payload)
     snapshot = ("2026-06-01T09:00", "2026-06-01T09:45", SERVICE["name"], 0)
     assert confirmation.status_code == 201
@@ -143,6 +147,7 @@ def reserve(client, professional_id, minute):
         "professional_id": professional_id, "service_id": 1, "expected_price_clp": 25000,
         "starts_at": f"2026-06-01T{minute}", "patient_name": f"Paciente {professional_id}",
         "patient_email": f"paciente{professional_id}@example.test", "patient_phone": "555-0100",
+        "patient_rut": {1: "1-9", 2: "2-7", 3: "3-5"}[professional_id],
     }
     response = client.post(f"/api/public/{booking.SLUG}/appointments", json=payload)
     assert response.status_code == 201
@@ -157,7 +162,7 @@ def test_h1_reservations_and_account_isolation(config):
     # Start with an H1 database and a reservation made before any demo accounts exist.
     booking.initialize(config["DATABASE"])
     previous = Flask(__name__)
-    previous.config.update(config, BOOKING_READY=True)
+    previous.config.update(config, BOOKING_READY=True, PATIENT_RUT_KEY="fixture-only-patient-key")
     previous.register_blueprint(booking.api)
     existing = reserve(previous.test_client(), 2, "09:00")
     app = create_app(config)
@@ -327,6 +332,7 @@ def test_cancelled_appointment_releases_the_slot_for_new_bookings(config):
     rebooked = public.post(f"/api/public/{booking.SLUG}/appointments", json={
         "service_id": 1, "professional_id": 1, "starts_at": "2026-06-01T09:00", "expected_price_clp": 25000,
         "patient_name": "Otro Paciente", "patient_email": "otro@example.test", "patient_phone": "555-0101",
+        "patient_rut": "6-K",
     })
     assert rebooked.status_code == 201
 
@@ -367,6 +373,8 @@ def test_legacy_appointments_gain_cancellation_without_data_loss(config):
     columns = "id, professional_id, service_id, starts_at, ends_at, service_name, price_clp, patient_name, patient_email, patient_phone"
     with closing(booking.connect(config["DATABASE"])) as db, db:
         snapshot = [tuple(row) for row in db.execute(f"SELECT {columns} FROM appointments ORDER BY id")]
+        db.execute("DROP INDEX active_appointments_by_patient_start")
+        db.execute("ALTER TABLE appointments DROP COLUMN patient_rut_digest")
         db.execute("ALTER TABLE appointments DROP COLUMN cancelled_at")
 
     restarted = create_app(config)
@@ -374,5 +382,8 @@ def test_legacy_appointments_gain_cancellation_without_data_loss(config):
     with closing(booking.connect(config["DATABASE"])) as db:
         assert "cancelled_at" in {row["name"] for row in db.execute("PRAGMA table_info(appointments)")}
         assert tuple(db.execute("SELECT cancelled_at FROM appointments").fetchone()) == (None,)
+        assert tuple(db.execute("SELECT patient_rut_digest FROM appointments").fetchone()) == (None,)
         assert [tuple(row) for row in db.execute(f"SELECT {columns} FROM appointments ORDER BY id")] == snapshot
     assert appointment["id"] in stored_cancellations(config["DATABASE"])
+    legacy_slot = f"{PUBLIC}/availability?service_id=1&professional_id=1&date=2026-06-01"
+    assert appointment["starts_at"] not in restarted.test_client().get(legacy_slot).json["slots"]
