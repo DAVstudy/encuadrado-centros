@@ -103,9 +103,18 @@ El inicio de cada bloque se calcula cada 15 minutos a partir de la hora de apert
 ## Verificación
 
 ```sh
+node --test frontend/tests/public-profile.test.mjs
 python -m pytest -q
 npm --prefix frontend run build
 ```
+
+### Perfil público (H7, primer bloque)
+
+El perfil público usa una paleta naranja y muestra el centro, el equipo y los servicios con sus precios y duraciones desde Flask. Las imágenes locales del centro y los retratos son material ficticio generado con IA para la demo; no representan identidades verificadas. Los profesionales sin retrato disponible muestran sus iniciales, también si falla la carga de la imagen.
+
+Los enlaces «Ir a reservar» llevan al formulario existente, sin seleccionar automáticamente un servicio o profesional ni borrar sus datos. El rediseño del formulario, del acceso y de la agenda queda para los siguientes bloques. No se incorporan datos ni lógica de reservas del prototipo visual.
+
+Para revisar este bloque, abre `/centros/centro-bienestar` en escritorio y móvil. Comprueba las tarjetas, precios, duración y horario, los enlaces de navegación y que el formulario conserve los datos al volver desde otra sección. Las pruebas de renderizado no sustituyen esta comprobación en navegador.
 
 Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas, los conflictos de horario, la cancelación por rol y la liberación del horario cancelado.
 
