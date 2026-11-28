@@ -218,9 +218,9 @@ def test_booking_window_uses_server_local_date(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("second_start", ["09:00", "09:15"])
-@pytest.mark.parametrize("second_professional,expected_error", [(1, "slot_unavailable"), (2, "patient_overlap")])
+@pytest.mark.parametrize("second_professional", [1, 2])
 def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_start, second_professional,
-                                                              expected_error, monkeypatch):
+                                                               monkeypatch):
     first_checked, second_attempting, release_first = Event(), Event(), Event()
     first_email, second_email = "first@example.test", "second@example.test"
     real_connect, real_overlapping = booking.connect, booking.overlapping
@@ -262,7 +262,7 @@ def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_star
         winner, conflict = first.result(timeout=6), second.result(timeout=6)
 
     assert winner.status_code == 201
-    assert (conflict.status_code, conflict.json) == (409, {"error": expected_error})
+    assert (conflict.status_code, conflict.json) == (409, {"error": "slot_unavailable"})
     with closing(sqlite3.connect(app.config["DATABASE"])) as db:
         assert db.execute("SELECT id, starts_at, patient_email FROM appointments").fetchall() == [
             (winner.json["id"], BOOKING["starts_at"], first_email),
@@ -285,15 +285,15 @@ def test_booking_rejects_invalid_rut(app, rut):
 def test_patient_overlap_uses_declared_rut_not_email_and_ignores_cancelled(center_app):
     url = f"{PROFILE}/appointments"
     client = center_app.test_client()
-    first = client.post(url, json=BOOKING)
+    first = client.post(url, json={**BOOKING, "patient_rut": "123.456-0"})
     assert first.status_code == 201
     assert not {"patient_rut", "patient_rut_digest"} & first.json.keys()
-    payload = {**BOOKING, "patient_rut": "123456785", "service_id": 2, "professional_id": 2,
+    payload = {**BOOKING, "patient_rut": "1234560", "service_id": 2, "professional_id": 2,
                "patient_email": "different@example.test"}
     restarted = create_app(center_app.config).test_client()
     before = center_app.config["DATABASE"].read_bytes()
     conflict = restarted.post(url, json=payload)
-    assert (conflict.status_code, conflict.json) == (409, {"error": "patient_overlap"})
+    assert (conflict.status_code, conflict.json) == (409, {"error": "slot_unavailable"})
     assert center_app.config["DATABASE"].read_bytes() == before
     distinct = client.post(url, json={**BOOKING, "professional_id": 3, "patient_rut": "6-k"})
     assert distinct.status_code == 201
@@ -306,11 +306,11 @@ def test_patient_overlap_uses_declared_rut_not_email_and_ignores_cancelled(cente
     assert all(not {"patient_rut", "patient_rut_digest"} & row.keys() for row in agenda)
     with closing(booking.connect(center_app.config["DATABASE"])) as db:
         digests = [row[0] for row in db.execute("SELECT patient_rut_digest FROM appointments ORDER BY id")]
-        same_patient = hmac.digest(RUT_KEY.encode(), b"12345678-5", "sha256")
+        same_patient = hmac.digest(RUT_KEY.encode(), b"123456-0", "sha256")
         other_patient = hmac.digest(RUT_KEY.encode(), b"6-K", "sha256")
         assert digests == [same_patient, other_patient, same_patient, same_patient]
-    assert b"123456785" not in center_app.config["DATABASE"].read_bytes()
-    assert b"12.345.678-5" not in center_app.config["DATABASE"].read_bytes()
+    assert b"1234560" not in center_app.config["DATABASE"].read_bytes()
+    assert b"123.456-0" not in center_app.config["DATABASE"].read_bytes()
 
 
 def test_booking_fails_closed_without_rut_key(app):

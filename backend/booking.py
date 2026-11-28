@@ -218,7 +218,8 @@ def contact_details(data):
 def normalize_rut(value):
     if not isinstance(value, str) or len(value) > 32:
         return None
-    match = re.fullmatch(r"([0-9]{1,8}|[0-9]{1,2}(?:\.[0-9]{3}){1,2})-?([0-9Kk])", value.strip())
+    match = re.fullmatch(r"([0-9]{1,8}|[0-9]{1,3}\.[0-9]{3}|[0-9]{1,2}(?:\.[0-9]{3}){2})-?([0-9Kk])",
+                         value.strip())
     if not match:
         return None
     number = match[1].replace(".", "").lstrip("0")
@@ -279,7 +280,7 @@ def confirm_appointment():
                 (patient_rut_digest, ends_at, starts_at),
             ).fetchone()
             if patient_conflict:
-                return {"error": "patient_overlap"}, 409
+                return {"error": "slot_unavailable"}, 409
             service_name = service["name"]
             appointment = db.execute(
                 """INSERT INTO appointments (professional_id, service_id, starts_at, ends_at,

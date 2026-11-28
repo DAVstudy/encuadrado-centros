@@ -72,12 +72,8 @@ function Booking({ profile }: { profile: Profile }) {
           service_id: Number(service), professional_id: Number(professional), starts_at: start, ...contact,
         }),
       })
-      const code = response.status === 400 || response.status === 409 ? (await response.json()).error : null
-      if (code === 'patient_overlap') {
-        resetSlot()
-        setMessage('Ya tienes una cita en ese horario. Elige otro; tus datos se conservan en el formulario.')
-        setRefresh(value => value + 1)
-      } else if (response.status === 409 || code === 'invalid_slot') {
+      const code = response.status === 400 ? (await response.json()).error : null
+      if (response.status === 409 || code === 'invalid_slot') {
         resetSlot()
         setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
         setRefresh(value => value + 1)
