@@ -319,6 +319,11 @@ def test_booking_fails_closed_without_rut_key(app):
     assert (response.status_code, response.json) == (503, {"error": "booking_unavailable"})
     with closing(booking.connect(app.config["DATABASE"])) as db:
         assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
+    app.config["PATIENT_RUT_KEY"] = RUT_KEY
+    confirmed = app.test_client().post(f"{PROFILE}/appointments", json=BOOKING)
+    assert confirmed.status_code == 201
+    with closing(booking.connect(app.config["DATABASE"])) as db:
+        assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 1
 
 
 def test_public_booking_does_not_expose_appointment_listing(app):

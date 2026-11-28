@@ -72,7 +72,8 @@ function Booking({ profile }: { profile: Profile }) {
           service_id: Number(service), professional_id: Number(professional), starts_at: start, ...contact,
         }),
       })
-      const code = response.status === 400 ? (await response.json()).error : null
+      const code = response.status === 400 || response.status === 503
+        ? (await response.json().catch(() => null))?.error : null
       if (response.status === 409 || code === 'invalid_slot') {
         resetSlot()
         setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
@@ -81,6 +82,8 @@ function Booking({ profile }: { profile: Profile }) {
         setMessage('El servicio seleccionado ya no está disponible. Recarga la página para ver el catálogo actualizado.')
       } else if (code === 'invalid_rut') {
         setMessage('Revisa el RUT y su dígito verificador.')
+      } else if (code === 'booking_unavailable') {
+        setMessage('El centro no puede recibir reservas ahora. Contacta al centro; no necesitas cambiar tu RUT.')
       } else if (response.ok) {
         setConfirmation(await response.json())
       } else {

@@ -27,6 +27,8 @@ Usa los valores solo en tu entorno local; no los guardes en Git. Conserva la mis
 
 Usa la misma `ENCUADRADO_PATIENT_RUT_KEY` para todos los procesos y reinicios que compartan la base. Sin ella no se pueden confirmar citas; reemplazarla impide comparar los RUT nuevos con los identificadores anteriores. Es independiente de la clave de sesión.
 
+Si una reserva con RUT válido devuelve `503 booking_unavailable`, comprueba que `ENCUADRADO_PATIENT_RUT_KEY` esté configurada **en la misma terminal o proceso que ejecuta Flask**, y reinicia el servidor conservando el valor que corresponda a esa base. No cambies la clave para intentar resolver errores de validación del RUT: eso rompe la comparación con reservas anteriores.
+
 ## Desarrollo con Vite
 
 Inicia Flask y déjalo en ejecución:
