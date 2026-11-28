@@ -2,7 +2,7 @@
 
 Aplicación web en desarrollo para agendar servicios con profesionales asociados a un centro. Los pacientes podrán reservar una cita eligiendo el servicio que necesitan o al profesional de su preferencia. El equipo del centro podrá consultar su agenda y administrar el perfil público según los permisos asignados a cada cuenta.
 
-**Estado actual:** se puede reservar sin cuenta [por servicio (H1, #1)](https://github.com/DAVstudy/encuadrado-centros/issues/1) o [por profesional (H3, #3)](https://github.com/DAVstudy/encuadrado-centros/issues/3). El equipo consulta esas citas en la [agenda interna (H2, #2)](https://github.com/DAVstudy/encuadrado-centros/issues/2) según su rol (RN-02). El administrador puede editar el [perfil y horario (H4, #4)](https://github.com/DAVstudy/encuadrado-centros/issues/4) y gestionar el [catálogo (H5, #5)](https://github.com/DAVstudy/encuadrado-centros/issues/5). La cancelación queda fuera del MVP.
+**Estado actual:** se puede reservar sin cuenta [por servicio (H1, #1)](https://github.com/DAVstudy/encuadrado-centros/issues/1) o [por profesional (H3, #3)](https://github.com/DAVstudy/encuadrado-centros/issues/3). El equipo consulta esas citas en la [agenda interna (H2, #2)](https://github.com/DAVstudy/encuadrado-centros/issues/2) según su rol (RN-02). El administrador puede editar el [perfil y horario (H4, #4)](https://github.com/DAVstudy/encuadrado-centros/issues/4) y gestionar el [catálogo (H5, #5)](https://github.com/DAVstudy/encuadrado-centros/issues/5). El equipo puede [cancelar citas (H6, #10)](https://github.com/DAVstudy/encuadrado-centros/issues/10) según su rol.
 
 ## Instalación
 
@@ -83,6 +83,12 @@ Al cerrar sesión, Flask revoca la sesión actual en SQLite. Las sesiones caduca
 
 El inicio de cada bloque se calcula cada 15 minutos a partir de la hora de apertura. Las cuentas de miembro y limitado no tienen acceso a la edición.
 
+### Cancelar una cita
+
+1. Entra en `/agenda`. El administrador ve todas las citas del centro y puede cancelar cualquiera; el miembro solo ve y cancela las suyas; el limitado no tiene la acción.
+2. Pulsa **Cancelar** en una cita vigente y confirma. La fila permanece en el historial como **Cancelada** y conserva sus datos originales.
+3. Abre el perfil público: la hora cancelada vuelve a ofrecerse si cumple las reglas vigentes de fecha, horario y solapamiento.
+
 ## Verificación
 
 ```sh
@@ -90,7 +96,7 @@ python -m pytest -q
 npm --prefix frontend run build
 ```
 
-Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas y los conflictos de horario.
+Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas, los conflictos de horario, la cancelación por rol y la liberación del horario cancelado.
 
 Para verificar ambas entradas en el navegador, abre dos ventanas e inicia por servicio en una y por profesional en la otra. Elige el mismo servicio, profesional, día y hora en ambas. Confirma en la primera: en la segunda, la hora debe desaparecer tras intentar confirmar y los datos de contacto deben seguir disponibles al elegir otra hora.
 
@@ -112,6 +118,7 @@ Estas reglas describen el comportamiento previsto y sus identificadores permiten
 | RN-10 | Solo el administrador del centro puede modificar el perfil, el horario y el catálogo. La descripción del centro admite hasta 400 caracteres. |
 | RN-11 | Mostrar una hora disponible no la reserva. Al confirmar, el servidor vuelve a validar el bloque y guarda la cita de forma atómica. Si el bloque ya no está disponible, el paciente puede elegir otro sin volver a ingresar sus datos. |
 | RN-12 | Los cambios del centro se reflejan en el perfil público y, cuando corresponda, en la disponibilidad de nuevas reservas. Renombrar el centro no cambia su URL. |
+| RN-13 | La cita cancelada permanece en el historial y deja de bloquear el horario. Su hora vuelve a ofrecerse solo si pasa las reglas vigentes de fecha, horario y solapamiento. El administrador puede cancelar cualquier cita del centro, el miembro solo las propias y el limitado ninguna. |
 | RN-14 | Cambiar el horario, editar un servicio o retirarlo no altera las citas ya confirmadas. Cada cita conserva el inicio, el fin, el nombre y el precio del servicio registrados al reservar. Un servicio retirado deja de mostrarse en el catálogo público. |
 
 ### Flujos y supuestos
@@ -125,14 +132,12 @@ Estas reglas describen el comportamiento previsto y sus identificadores permiten
 
 ### Deseables
 
-**RN-13 — Cancelación:** si se implementa, la cita cancelada permanece en el historial y deja de bloquear el horario. El administrador puede cancelar cualquier cita del centro, el miembro solo las propias y el limitado ninguna.
-
-La cancelación es el primer extra previsto. El calendario visual, los términos y condiciones, el soporte multicentro y el alojamiento externo también quedan fuera del MVP.
+El calendario visual, los términos y condiciones, el soporte multicentro y el alojamiento externo quedan fuera del MVP. Reagendar, cancelar desde el perfil público y enviar notificaciones tampoco forman parte de esta entrega.
 
 ## Decisiones técnicas y alcance
 
 - **Un solo despliegue:** React con TypeScript y Vite se encarga de la interacción; Flask concentra la lógica de reservas y permisos y sirve el frontend compilado junto con `/api`. Los permisos se validan en Flask, no solo en la interfaz.
 - **Persistencia:** SQLite local, sin servicio externo. Los datos del paciente se guardan con la reserva y la disponibilidad se calcula a partir del horario, la duración y las citas existentes. Para verificar RN-06 y RN-11, la confirmación adquiere el bloqueo de escritura de SQLite con `BEGIN IMMEDIATE` antes de consultar solapamientos; guarda la cita en la misma transacción.
-- **Orden de entrega:** H1 cubre la reserva pública desde el servicio; H2 incorpora login, roles y agenda interna; H3 agrega la entrada por profesional; H4 incorpora la edición del perfil y horario del centro; H5 incorpora la gestión del catálogo.
+- **Orden de entrega:** H1 cubre la reserva pública desde el servicio; H2 incorpora login, roles y agenda interna; H3 agrega la entrada por profesional; H4 incorpora la edición del perfil y horario del centro; H5 incorpora la gestión del catálogo; H6 incorpora la cancelación de citas.
 
 Estas reglas se actualizarán junto con la implementación si cambia algún supuesto o decisión.
