@@ -263,7 +263,10 @@ def test_concurrent_requests_can_only_book_one_overlapping_slot(app, second_star
         winner, conflict = first.result(timeout=6), second.result(timeout=6)
 
     assert winner.status_code == 201
-    assert (conflict.status_code, conflict.json) == (409, {"error": "slot_unavailable"})
+    expected = {"error": "slot_unavailable"}
+    if second_professional != 1:
+        expected["reason"] = "patient_overlap"
+    assert (conflict.status_code, conflict.json) == (409, expected)
     with closing(sqlite3.connect(app.config["DATABASE"])) as db:
         assert db.execute("SELECT id, starts_at, patient_email FROM appointments").fetchall() == [
             (winner.json["id"], BOOKING["starts_at"], first_email),
@@ -295,7 +298,9 @@ def test_patient_overlap_uses_declared_rut_not_email_and_ignores_cancelled(cente
     restarted = create_app(center_app.config).test_client()
     before = center_app.config["DATABASE"].read_bytes()
     conflict = restarted.post(url, json=payload)
-    assert (conflict.status_code, conflict.json) == (409, {"error": "slot_unavailable"})
+    assert (conflict.status_code, conflict.json) == (
+        409, {"error": "slot_unavailable", "reason": "patient_overlap"},
+    )
     assert center_app.config["DATABASE"].read_bytes() == before
     distinct = client.post(url, json={**BOOKING, "professional_id": 3, "patient_rut": "6-k"})
     assert distinct.status_code == 201

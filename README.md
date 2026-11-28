@@ -57,6 +57,8 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 3. Elige una fecha del próximo mes calendario y una hora disponible. El horario inicial es de 09:00 a 18:00 todos los días, en hora local del centro; el administrador puede cambiarlo.
 4. Ingresa datos de contacto ficticios y un RUT con dígito verificador válido; luego confirma. Si el bloque se ocupó o el RUT ya tiene una cita activa que se cruza, puedes elegir otra hora sin volver a ingresar tus datos.
 
+Si el horario elegido se cruza total o parcialmente con otra cita activa del RUT declarado, el aviso dice «El horario que elegiste se cruza con otra cita que ya tienes agendada». Si se ocupó la agenda del profesional, se mantiene el aviso de horario no disponible.
+
 Si el precio cambió desde que abriste el formulario, la cita no se guarda. Revisa el precio actualizado en el servicio seleccionado y en el aviso; vuelve a confirmar si estás de acuerdo. Los datos ingresados se conservan y el botón solo dice «Confirmar cita».
 
 Al desplegar este cambio, publica frontend y API juntos. Recarga los formularios abiertos antes del despliegue: la API ahora exige que la confirmación incluya `expected_price_clp`, el precio entero en CLP que se mostró al paciente.

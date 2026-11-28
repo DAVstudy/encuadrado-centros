@@ -283,7 +283,7 @@ def confirm_appointment():
                 (patient_rut_digest, ends_at, starts_at),
             ).fetchone()
             if patient_conflict:
-                return {"error": "slot_unavailable"}, 409
+                return {"error": "slot_unavailable", "reason": "patient_overlap"}, 409
             if service["price_clp"] != expected_price:
                 return {"error": "price_changed", "price_clp": service["price_clp"]}, 409
             service_name = service["name"]

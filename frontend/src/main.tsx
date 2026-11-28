@@ -83,7 +83,9 @@ function Booking({ profile }: { profile: Profile }) {
         setMessage(`El precio cambió a ${clp.format(problem.price_clp)}. Revisa el nuevo precio y confirma de nuevo si estás de acuerdo.`)
       } else if (response.status === 409 || problem?.error === 'invalid_slot') {
         resetSlot()
-        setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
+        setMessage(problem?.reason === 'patient_overlap'
+          ? 'El horario que elegiste se cruza con otra cita que ya tienes agendada. Elige un horario que no se solape; tus datos se conservan en el formulario.'
+          : 'Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
         setRefresh(value => value + 1)
       } else if (problem?.error === 'invalid_selection') {
         setMessage('El servicio seleccionado ya no está disponible. Recarga la página para ver el catálogo actualizado.')
