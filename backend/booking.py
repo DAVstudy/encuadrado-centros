@@ -1,3 +1,4 @@
+import hmac
 import re
 import sqlite3
 from contextlib import closing
@@ -34,9 +35,14 @@ def upgrade_service_names(db):
 
 
 def upgrade_appointments(db):
-    # Existing databases predate cancellation; add the column without touching stored appointments.
-    if "cancelled_at" not in {row["name"] for row in db.execute("PRAGMA table_info(appointments)")}:
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(appointments)")}
+    if "cancelled_at" not in columns:
         db.execute("ALTER TABLE appointments ADD COLUMN cancelled_at TEXT")
+    if "patient_rut_digest" not in columns:
+        db.execute("ALTER TABLE appointments ADD COLUMN patient_rut_digest BLOB")
+    db.execute("""CREATE INDEX IF NOT EXISTS active_appointments_by_patient_start
+                  ON appointments (patient_rut_digest, starts_at)
+                  WHERE cancelled_at IS NULL AND patient_rut_digest IS NOT NULL""")
 
 
 def connect(path):
@@ -75,7 +81,7 @@ def initialize(path):
                 starts_at TEXT NOT NULL, ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
                 service_name TEXT NOT NULL, price_clp INTEGER NOT NULL,
                 patient_name TEXT NOT NULL, patient_email TEXT NOT NULL, patient_phone TEXT NOT NULL,
-                cancelled_at TEXT
+                cancelled_at TEXT, patient_rut_digest BLOB
             );
             CREATE INDEX IF NOT EXISTS appointments_by_professional_start
                 ON appointments (professional_id, starts_at);
@@ -209,6 +215,21 @@ def contact_details(data):
     return values
 
 
+def normalize_rut(value):
+    if not isinstance(value, str) or len(value) > 32:
+        return None
+    match = re.fullmatch(r"([0-9]{1,8}|[0-9]{1,2}(?:\.[0-9]{3}){1,2})-?([0-9Kk])", value.strip())
+    if not match:
+        return None
+    number = match[1].replace(".", "").lstrip("0")
+    if not number:
+        return None
+    total = sum(int(digit) * (2 + index % 6) for index, digit in enumerate(reversed(number)))
+    check_digit = "0123456789K"[(-total) % 11]
+    if check_digit == match[2].upper():
+        return f"{number}-{check_digit}"
+
+
 @api.post("/appointments")
 def confirm_appointment():
     data = request.get_json(silent=True)
@@ -225,6 +246,13 @@ def confirm_appointment():
         return {"error": "invalid_slot"}, 400
     if start.tzinfo is not None or timestamp(start) != raw_start:
         return {"error": "invalid_slot"}, 400
+    rut = normalize_rut(data.get("patient_rut"))
+    if rut is None:
+        return {"error": "invalid_rut"}, 400
+    key = current_app.config.get("PATIENT_RUT_KEY")
+    if not key:
+        return {"error": "booking_unavailable"}, 503
+    patient_rut_digest = hmac.digest(key.encode("utf-8"), rut.encode("ascii"), "sha256")
 
     try:
         with database() as db, db:
@@ -245,12 +273,20 @@ def confirm_appointment():
             starts_at, ends_at = timestamp(start), timestamp(end)
             if overlapping(db, professional_id, starts_at, ends_at).fetchone():
                 return {"error": "slot_unavailable"}, 409
+            patient_conflict = db.execute(
+                """SELECT 1 FROM appointments WHERE patient_rut_digest = ? AND cancelled_at IS NULL
+                   AND starts_at < ? AND ends_at > ? LIMIT 1""",
+                (patient_rut_digest, ends_at, starts_at),
+            ).fetchone()
+            if patient_conflict:
+                return {"error": "patient_overlap"}, 409
             service_name = service["name"]
             appointment = db.execute(
                 """INSERT INTO appointments (professional_id, service_id, starts_at, ends_at,
-                       service_name, price_clp, patient_name, patient_email, patient_phone)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (professional_id, service_id, starts_at, ends_at, service_name, service["price_clp"], *contact),
+                       service_name, price_clp, patient_name, patient_email, patient_phone, patient_rut_digest)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (professional_id, service_id, starts_at, ends_at, service_name, service["price_clp"],
+                 *contact, patient_rut_digest),
             )
             confirmation = {
                 "id": appointment.lastrowid, "starts_at": starts_at, "ends_at": ends_at,
