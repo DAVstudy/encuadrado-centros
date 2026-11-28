@@ -237,9 +237,12 @@ def confirm_appointment():
     if not isinstance(data, dict):
         return {"error": "invalid_booking"}, 400
     service_id, professional_id = data.get("service_id"), data.get("professional_id")
+    expected_price = data.get("expected_price_clp")
     contact = contact_details(data)
     if not valid_id(service_id) or not valid_id(professional_id) or not contact:
         return {"error": "invalid_booking"}, 400
+    if type(expected_price) is not int or not 0 <= expected_price <= 2**53 - 1:
+        return {"error": "invalid_expected_price"}, 400
     raw_start = data.get("starts_at")
     try:
         start = datetime.fromisoformat(raw_start)
@@ -281,6 +284,8 @@ def confirm_appointment():
             ).fetchone()
             if patient_conflict:
                 return {"error": "slot_unavailable"}, 409
+            if service["price_clp"] != expected_price:
+                return {"error": "price_changed", "price_clp": service["price_clp"]}, 409
             service_name = service["name"]
             appointment = db.execute(
                 """INSERT INTO appointments (professional_id, service_id, starts_at, ends_at,

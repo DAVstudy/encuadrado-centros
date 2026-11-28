@@ -19,6 +19,7 @@ type BookingEntry = 'service' | 'professional'
 function Booking({ profile }: { profile: Profile }) {
   const [entry, setEntry] = useState<BookingEntry>('service')
   const [service, setService] = useState('')
+  const [updatedPrices, setUpdatedPrices] = useState<Record<number, number>>({})
   const [professional, setProfessional] = useState('')
   const [day, setDay] = useState('')
   const [start, setStart] = useState('')
@@ -29,6 +30,8 @@ function Booking({ profile }: { profile: Profile }) {
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const selectedService = profile.services.find(item => item.id === Number(service))
+  const displayedPrice = (item: Service) => updatedPrices[item.id] ?? item.price_clp
 
   useEffect(() => {
     if (!service || !professional || !day) return
@@ -61,7 +64,7 @@ function Booking({ profile }: { profile: Profile }) {
 
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving || !slots?.includes(start)) return
+    if (saving || !selectedService || !slots?.includes(start)) return
     setSaving(true)
     setMessage('')
     try {
@@ -69,20 +72,24 @@ function Booking({ profile }: { profile: Profile }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          service_id: Number(service), professional_id: Number(professional), starts_at: start, ...contact,
+          service_id: selectedService.id, professional_id: Number(professional), starts_at: start,
+          expected_price_clp: displayedPrice(selectedService), ...contact,
         }),
       })
-      const code = response.status === 400 || response.status === 503
-        ? (await response.json().catch(() => null))?.error : null
-      if (response.status === 409 || code === 'invalid_slot') {
+      const problem = response.status === 400 || response.status === 409 || response.status === 503
+        ? await response.json().catch(() => null) : null
+      if (problem?.error === 'price_changed') {
+        setUpdatedPrices(previous => ({ ...previous, [selectedService.id]: problem.price_clp }))
+        setMessage(`El precio cambió a ${clp.format(problem.price_clp)}. Revisa el nuevo precio y confirma de nuevo si estás de acuerdo.`)
+      } else if (response.status === 409 || problem?.error === 'invalid_slot') {
         resetSlot()
         setMessage('Ese horario ya no está disponible. Elige otro; tus datos de contacto se conservan en el formulario.')
         setRefresh(value => value + 1)
-      } else if (code === 'invalid_selection') {
+      } else if (problem?.error === 'invalid_selection') {
         setMessage('El servicio seleccionado ya no está disponible. Recarga la página para ver el catálogo actualizado.')
-      } else if (code === 'invalid_rut') {
+      } else if (problem?.error === 'invalid_rut') {
         setMessage('Revisa el RUT y su dígito verificador.')
-      } else if (code === 'booking_unavailable') {
+      } else if (problem?.error === 'booking_unavailable') {
         setMessage('El centro no puede recibir reservas ahora. Contacta al centro; no necesitas cambiar tu RUT.')
       } else if (response.ok) {
         setConfirmation(await response.json())
@@ -119,7 +126,7 @@ function Booking({ profile }: { profile: Profile }) {
       }}>
         <option value="">Elige un servicio</option>
         {profile.services.map(item => <option key={item.id} value={item.id}>
-          {item.name} · {item.duration_minutes} min · {clp.format(item.price_clp)}
+          {item.name} · {item.duration_minutes} min · {clp.format(displayedPrice(item))}
         </option>)}
       </select>
     </label></p>
