@@ -175,8 +175,7 @@ function Booking({ profile }: { profile: Profile }) {
             onChange={event => setContact({ ...contact, patient_email: event.target.value })} /></label></p>
           <p><label>Teléfono <input type="tel" autoComplete="tel" required maxLength={40} value={contact.patient_phone}
             onChange={event => setContact({ ...contact, patient_phone: event.target.value })} /></label></p>
-          <button type="submit">{saving ? 'Confirmando…' : selectedService &&
-            `Confirmar cita por ${clp.format(displayedPrice(selectedService))}`}</button>
+          <button type="submit">{saving ? 'Confirmando…' : 'Confirmar cita'}</button>
         </>}
       </fieldset>
     </form>
