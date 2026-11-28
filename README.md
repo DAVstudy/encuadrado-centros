@@ -52,7 +52,7 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 3. Elige una fecha del próximo mes calendario y una hora disponible. El horario inicial es de 09:00 a 18:00 todos los días, en hora local del centro; el administrador puede cambiarlo.
 4. Ingresa datos de contacto ficticios y confirma. La página muestra la referencia de la cita. Si otra persona reservó ese bloque antes, se actualizan los horarios y puedes elegir otro sin volver a ingresar los datos.
 
-Si el precio cambió desde que abriste el formulario, la cita no se guarda. Revisa el nuevo precio en el botón de confirmación y vuelve a confirmar si estás de acuerdo; los datos ingresados se conservan.
+Si el precio cambió desde que abriste el formulario, la cita no se guarda. Revisa el precio actualizado en el servicio seleccionado y en el aviso; vuelve a confirmar si estás de acuerdo. Los datos ingresados se conservan y el botón solo dice «Confirmar cita».
 
 Al desplegar este cambio, publica frontend y API juntos. Recarga los formularios abiertos antes del despliegue: la API ahora exige que la confirmación incluya `expected_price_clp`, el precio entero en CLP que se mostró al paciente.
 
