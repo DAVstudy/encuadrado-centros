@@ -1,5 +1,6 @@
 import re
 from contextlib import closing
+from datetime import datetime
 from hashlib import sha256
 from secrets import token_urlsafe
 from time import time
@@ -135,7 +136,7 @@ def agenda():
         return {"error": "authentication_required"}, 401
 
     query = """SELECT a.id, a.starts_at, a.service_name, a.patient_name,
-                      a.patient_email, a.patient_phone, p.name AS professional_name
+                      a.patient_email, a.patient_phone, a.cancelled_at, p.name AS professional_name
                FROM appointments a JOIN professionals p ON p.id = a.professional_id"""
     params = ()
     if account["role"] != "admin":
@@ -148,6 +149,37 @@ def agenda():
 
 def valid_text(value):
     return isinstance(value, str) and not re.search(r"[\x00\ud800-\udfff]", value)
+
+
+@api.post("/appointments/<int:appointment_id>/cancel")
+def cancel_appointment(appointment_id):
+    account = active_account()
+    if account is None:
+        return {"error": "authentication_required"}, 401
+    if account["role"] == "limited":
+        return {"error": "forbidden"}, 403
+    if not request.is_json:
+        return {"error": "json_required"}, 415
+    if not valid_id(appointment_id):
+        return {"error": "appointment_not_found"}, 404
+    with database() as db, db:
+        appointment = db.execute(
+            "SELECT professional_id, cancelled_at FROM appointments WHERE id = ?", (appointment_id,)
+        ).fetchone()
+        if appointment is None:
+            return {"error": "appointment_not_found"}, 404
+        if account["role"] != "admin" and appointment["professional_id"] != account["professional_id"]:
+            return {"error": "forbidden"}, 403
+        if appointment["cancelled_at"] is not None:
+            return {"error": "appointment_already_cancelled"}, 409
+        cancelled_at = datetime.now().isoformat(timespec="seconds")
+        updated = db.execute(
+            "UPDATE appointments SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL",
+            (cancelled_at, appointment_id),
+        )
+        if not updated.rowcount:
+            return {"error": "appointment_already_cancelled"}, 409
+    return {"id": appointment_id, "cancelled_at": cancelled_at}
 
 
 @api.route("/center-settings", methods=["GET", "PUT"])

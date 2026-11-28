@@ -148,6 +148,7 @@ def reserve(client, professional_id, minute):
     return {
         **{key: response.json[key] for key in ("id", "starts_at", "professional_name", "service_name")},
         **{key: payload[key] for key in ("patient_name", "patient_email", "patient_phone")},
+        "cancelled_at": None,
     }
 
 
@@ -236,3 +237,141 @@ def test_limited_empty_agenda_rejects_writes(config):
     for method in ("POST", "PUT", "PATCH", "DELETE"):
         assert client.open("/api/agenda", method=method, json={}).status_code == 405
         assert config["DATABASE"].read_bytes() == before
+
+
+def cancel(client, appointment_id, **kwargs):
+    return client.post(f"/api/appointments/{appointment_id}/cancel", **kwargs)
+
+
+def stored_cancellations(database):
+    with closing(booking.connect(database)) as db:
+        return {row["id"]: row["cancelled_at"] for row in db.execute("SELECT id, cancelled_at FROM appointments")}
+
+
+def test_cancellation_permissions_leave_rejected_appointments_unchanged(config):
+    app = create_app(config)
+    public = app.test_client()
+    member_appointment = reserve(public, 2, "09:00")
+    admin_appointment = reserve(public, 1, "09:15")
+    limited_appointment = reserve(public, 3, "09:30")
+    baseline = stored_cancellations(config["DATABASE"])
+
+    anonymous = app.test_client()
+    assert cancel(anonymous, member_appointment["id"], json={}).status_code == 401
+    limited = app.test_client()
+    assert login(limited, "limitado@demo.test").status_code == 200
+    for appointment in (member_appointment, admin_appointment, limited_appointment):
+        assert cancel(limited, appointment["id"], json={}).status_code == 403
+
+    member = app.test_client()
+    assert login(member, "miembro@demo.test").status_code == 200
+    for appointment in (admin_appointment, limited_appointment):
+        assert cancel(member, appointment["id"], json={}).status_code == 403
+    assert stored_cancellations(config["DATABASE"]) == baseline
+
+    cancelled = cancel(member, member_appointment["id"], json={})
+    assert cancelled.status_code == 200
+    assert cancelled.json["id"] == member_appointment["id"]
+    assert cancelled.json["cancelled_at"]
+    assert stored_cancellations(config["DATABASE"]) == {
+        **baseline, member_appointment["id"]: cancelled.json["cancelled_at"],
+    }
+
+    admin = app.test_client()
+    assert login(admin, "admin@demo.test").status_code == 200
+    for appointment in (admin_appointment, limited_appointment):
+        assert cancel(admin, appointment["id"], json={}).status_code == 200
+    assert all(stored_cancellations(config["DATABASE"]).values())
+
+
+def test_cancelled_appointment_stays_in_history_with_original_data(config):
+    app = create_app(config)
+    admin = app.test_client()
+    assert login(admin, "admin@demo.test").status_code == 200
+    appointment = reserve(app.test_client(), 1, "09:00")
+    before = admin.get("/api/agenda").json["appointments"]
+    assert [row["id"] for row in before] == [appointment["id"]]
+
+    cancelled = cancel(admin, appointment["id"], json={})
+    assert cancelled.status_code == 200
+
+    after = admin.get("/api/agenda").json["appointments"]
+    assert len(after) == 1
+    assert {key: after[0][key] for key in after[0] if key != "cancelled_at"} == {
+        key: before[0][key] for key in before[0] if key != "cancelled_at"}
+    assert after[0]["cancelled_at"] == cancelled.json["cancelled_at"]
+
+    with closing(booking.connect(config["DATABASE"])) as db:
+        rows = db.execute(
+            """SELECT professional_id, service_id, starts_at, ends_at, service_name, price_clp,
+                      patient_name, patient_email, patient_phone FROM appointments"""
+        ).fetchall()
+    assert [tuple(row) for row in rows] == [(
+        1, 1, "2026-06-01T09:00", "2026-06-01T09:30", "Sesión Psicológica", 25000,
+        "Paciente 1", "paciente1@example.test", "555-0100",
+    )]
+
+
+def test_cancelled_appointment_releases_the_slot_for_new_bookings(config):
+    app = create_app(config)
+    admin, public = app.test_client(), app.test_client()
+    assert login(admin, "admin@demo.test").status_code == 200
+    availability = f"/api/public/{booking.SLUG}/availability?service_id=1&professional_id=1&date=2026-06-01"
+    assert "2026-06-01T09:00" in public.get(availability).json["slots"]
+    appointment = reserve(public, 1, "09:00")
+    assert "2026-06-01T09:00" not in public.get(availability).json["slots"]
+
+    assert cancel(admin, appointment["id"], json={}).status_code == 200
+    assert "2026-06-01T09:00" in public.get(availability).json["slots"]
+    rebooked = public.post(f"/api/public/{booking.SLUG}/appointments", json={
+        "service_id": 1, "professional_id": 1, "starts_at": "2026-06-01T09:00",
+        "patient_name": "Otro Paciente", "patient_email": "otro@example.test", "patient_phone": "555-0101",
+    })
+    assert rebooked.status_code == 201
+
+    # The released hour is still subject to the current schedule rules.
+    settings = admin.get("/api/center-settings").json
+    assert admin.put("/api/center-settings", json={**settings, "opens_at": "10:00"}).status_code == 200
+    assert "2026-06-01T09:00" not in public.get(availability).json["slots"]
+
+
+def test_repeated_cancellation_is_rejected_without_changing_the_row(config):
+    app = create_app(config)
+    admin = app.test_client()
+    assert login(admin, "admin@demo.test").status_code == 200
+    appointment = reserve(app.test_client(), 1, "09:00")
+    assert cancel(admin, appointment["id"], json={}).status_code == 200
+    first = stored_cancellations(config["DATABASE"])
+
+    repeated = cancel(admin, appointment["id"], json={})
+    assert (repeated.status_code, repeated.json) == (409, {"error": "appointment_already_cancelled"})
+    assert stored_cancellations(config["DATABASE"]) == first
+
+
+def test_cancellation_requires_json_and_a_known_appointment(config):
+    app = create_app(config)
+    admin = app.test_client()
+    assert login(admin, "admin@demo.test").status_code == 200
+    appointment = reserve(app.test_client(), 1, "09:00")
+
+    assert cancel(admin, appointment["id"]).status_code == 415
+    assert stored_cancellations(config["DATABASE"]) == {appointment["id"]: None}
+    assert cancel(admin, 9999, json={}).status_code == 404
+    assert cancel(admin, appointment["id"], json={}).status_code == 200
+
+
+def test_legacy_appointments_gain_cancellation_without_data_loss(config):
+    app = create_app(config)
+    appointment = reserve(app.test_client(), 1, "09:00")
+    columns = "id, professional_id, service_id, starts_at, ends_at, service_name, price_clp, patient_name, patient_email, patient_phone"
+    with closing(booking.connect(config["DATABASE"])) as db, db:
+        snapshot = [tuple(row) for row in db.execute(f"SELECT {columns} FROM appointments ORDER BY id")]
+        db.execute("ALTER TABLE appointments DROP COLUMN cancelled_at")
+
+    restarted = create_app(config)
+    assert restarted.test_client().get("/api/agenda").status_code == 401
+    with closing(booking.connect(config["DATABASE"])) as db:
+        assert "cancelled_at" in {row["name"] for row in db.execute("PRAGMA table_info(appointments)")}
+        assert tuple(db.execute("SELECT cancelled_at FROM appointments").fetchone()) == (None,)
+        assert [tuple(row) for row in db.execute(f"SELECT {columns} FROM appointments ORDER BY id")] == snapshot
+    assert appointment["id"] in stored_cancellations(config["DATABASE"])
