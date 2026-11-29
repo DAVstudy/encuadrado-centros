@@ -68,6 +68,7 @@ body:has(.public-profile) {
 .public-profile .public-services .public-card { flex: 1 1 18rem; min-width: 0; }
 .public-profile .public-card { background: white; border: 1px solid var(--public-border); border-radius: 1rem; padding: 1.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
 .public-profile .public-card a { margin-top: auto; font-weight: 600; }
+.public-profile .public-services .public-card > .public-button { align-self: flex-end; }
 .public-profile .public-service-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; width: 100%; }
 .public-profile .public-service-heading > span:first-child { min-width: 0; }
 .public-profile .public-duration { flex-shrink: 0; white-space: nowrap; background: #fff1e7; color: var(--public-primary); border-radius: 2rem; padding: .15rem .7rem; font-size: .85rem; }
