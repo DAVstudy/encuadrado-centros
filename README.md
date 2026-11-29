@@ -120,13 +120,15 @@ Los componentes del perfil están agrupados en `frontend/src/components/public-p
 
 Para revisar este bloque, abre `/centros/centro-bienestar` en escritorio y móvil. Comprueba las tarjetas, precios, duración, horario y navegación. Las pruebas de renderizado no sustituyen esta comprobación en navegador.
 
-### Pantalla de agendamiento (H7, estructura inicial)
+### Pantalla de agendamiento (H7, formulario)
 
-`frontend/src/components/booking/` contiene `BookingPage`, el formulario existente `BookingForm`, sus tipos y estilos de página. `main.tsx` sigue cargando el perfil desde Flask y distingue la nueva ruta de las pantallas existentes. Las rutas públicas y el formato CLP se comparten desde `frontend/src/lib/public-center.ts`.
+`frontend/src/components/booking/` contiene `BookingPage`, el controlador `BookingForm` y sus componentes de selección, horario, contacto y resumen, junto con tipos y estilos. `main.tsx` sigue cargando el perfil desde Flask y distingue la nueva ruta de las pantallas existentes. Las rutas públicas y el formato CLP se comparten desde `frontend/src/lib/public-center.ts`.
 
-Este bloque cambia la ubicación del formulario, no sus reglas: siguen disponibles los caminos por servicio y por profesional, la disponibilidad real y la validación de RUT, solapamientos y precios. Se conservan los datos dentro del flujo de reserva al corregir un conflicto; navegar a otra página o recargar inicia un formulario nuevo.
+El formulario presenta tres secciones numeradas: servicio o profesional, fecha y hora, y datos del paciente. No es un asistente con navegación entre pantallas: las secciones se habilitan según la selección. Los horarios usan controles de opción única con las horas devueltas por Flask; no se simula disponibilidad. El resumen aparece al lado en escritorio y antes de confirmar en móvil, y refleja el precio mostrado, incluso después de una reconfirmación.
 
-Para comprobarlo, pulsa **Agendar** desde la portada o una tarjeta, abre `/agendar` directamente y recarga esa pantalla. Prueba ambos caminos y los enlaces de regreso al centro, servicios y profesionales. El acceso y la agenda interna conservan sus rutas. El diseño visual de cada paso del formulario todavía está pendiente.
+Las reglas no cambian: siguen disponibles ambos caminos de reserva y la validación de RUT, solapamientos y precios. Se conservan los datos dentro del flujo al corregir un conflicto; navegar a otra página o recargar inicia un formulario nuevo. El botón sigue diciendo «Confirmar cita», sin repetir el importe, y se deshabilita mientras se envía la confirmación.
+
+Para comprobarlo, pulsa **Agendar** desde la portada o una tarjeta, abre `/agendar` directamente y recarga esa pantalla. Prueba ambos caminos, la selección de fecha y hora, el resumen y la confirmación. Verifica que un conflicto permita elegir otra hora sin perder los datos y que un precio modificado actualice también el resumen. Revisa el ancho móvil y el uso con teclado. El acceso y la agenda interna conservan sus rutas y quedan para su propio bloque visual.
 
 Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas, los conflictos de horario, la cancelación por rol y la liberación del horario cancelado.
 
