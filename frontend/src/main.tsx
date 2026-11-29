@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Agenda, Login } from './panel'
+import { Agenda, Login } from './components/panel/Panel'
 import { PublicProfile } from './components/public-profile/PublicProfile'
 import { BookingPage } from './components/booking/BookingPage'
 import type { BookingProfile } from './components/booking/types'
 import { publicCenterApi, bookingPath, clp } from './lib/public-center'
 import './components/public-profile/public-profile.css'
 import './components/booking/booking.css'
+import './components/panel/panel.css'
 
 function App({ booking = false }: { booking?: boolean }) {
   const [profile, setProfile] = useState<BookingProfile | null>(null)

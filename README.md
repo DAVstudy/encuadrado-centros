@@ -80,6 +80,8 @@ Al cerrar sesión, Flask revoca la sesión actual en SQLite. Las sesiones caduca
 3. Cierra sesión y entra como limitado: no debe aparecer la reserva de Mateo. Si creas otra reserva pública con Inés, aparecerá en su agenda, sin controles de edición.
 4. Cierra sesión y entra como administrador: deben aparecer ambas citas, cada una con el profesional correspondiente. Cierra sesión y vuelve a abrir `/agenda`: debe pedir acceso otra vez.
 
+El acceso y la agenda usan la misma identidad visual naranja que el perfil público. En pantallas estrechas, la tabla conserva sus encabezados y permite desplazamiento horizontal dentro de una región enfocable por teclado; las columnas y acciones visibles siguen dependiendo del rol y de los datos entregados por el servidor.
+
 ### Editar el perfil y el horario
 
 1. Entra en `/agenda` como administrador y busca la sección **Editar perfil y horario del centro**.

@@ -1,12 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { AgendaView } from './AgendaView'
+import { LoginForm } from './LoginForm'
+import type { Account, Appointment, CenterSettings, Service } from './types'
 
-const roleLabels = { admin: 'Administrador', member: 'Miembro', limited: 'Limitado' }
-type Account = { name: string; role: keyof typeof roleLabels }
-type Appointment = {
-  id: number; starts_at: string; service_name: string; professional_name: string
-  patient_name: string; patient_email: string; patient_phone: string; cancelled_at: string | null
-}
-type CenterSettings = { name: string; description: string; opens_at: string; closes_at: string }
 const centerApi = '/api/center-settings'
 const settingsErrors: Record<string, string> = {
   invalid_name: 'Ingresa el nombre del centro.',
@@ -43,19 +39,7 @@ export function Login() {
     setPending(false)
   }
 
-  return <main>
-    <h1>Iniciar sesión</h1>
-    <form method="post" onSubmit={submit}>
-      <fieldset disabled={pending}>
-        <legend>Acceso a la agenda del centro</legend>
-        <p><label>Correo electrónico <input name="email" type="email" autoComplete="username" maxLength={254} required /></label></p>
-        <p><label>Contraseña <input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label></p>
-        <button type="submit">{pending ? 'Ingresando…' : 'Iniciar sesión'}</button>
-      </fieldset>
-    </form>
-    {error && <p role="alert">{error}</p>}
-    <p><a href="/centros/centro-bienestar">Volver al perfil público</a></p>
-  </main>
+  return <LoginForm pending={pending} error={error} onSubmit={submit} />
 }
 
 function CenterEditor() {
@@ -130,7 +114,6 @@ function CenterEditor() {
   </section>
 }
 
-type Service = { id: number; name: string; price_clp: number; duration_minutes: number }
 const catalogApi = '/api/services'
 const catalogErrors: Record<string, string> = {
   invalid_name: 'Ingresa el nombre del servicio.',
@@ -307,48 +290,16 @@ export function Agenda() {
     }
   }
 
+  function requestCancellation(id: number) {
+    if (window.confirm('¿Cancelar esta cita? La hora volverá a estar disponible.')) {
+      void cancelAppointment(id)
+    }
+  }
+
   const canCancel = account !== null && account.role !== 'limited'
 
-  return <main>
-    <h1>Agenda interna</h1>
-    {account && <>
-      <p>{account.name} · Rol: {roleLabels[account.role]}{account.role === 'limited' && ' (solo lectura)'}</p>
-      <button type="button" disabled={leaving} onClick={() => void logout()}>
-        {leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}
-      </button>
-      {logoutFailed && <p role="alert">No se pudo cerrar sesión. Vuelve a intentarlo.</p>}
-    </>}
-    {loadFailed ? <p role="alert">No se pudo cargar la agenda. Recarga la página para volver a intentarlo.</p>
-      : appointments === null ? <p role="status">Cargando la agenda…</p>
-      : appointments.length === 0 ? <p>No hay citas para mostrar.</p>
-      : <table>
-        <caption>{account?.role === 'admin' ? 'Citas del centro' : 'Mis citas'}</caption>
-        <thead><tr>
-          <th scope="col">Fecha y hora</th><th scope="col">Paciente</th><th scope="col">Contacto</th>
-          <th scope="col">Servicio</th>{account?.role === 'admin' && <th scope="col">Profesional</th>}
-          <th scope="col">Estado</th>{canCancel && <th scope="col">Acciones</th>}
-        </tr></thead>
-        <tbody>{appointments.map(appointment => {
-          const [date, time] = appointment.starts_at.split('T')
-          return <tr key={appointment.id}>
-            <td><time dateTime={appointment.starts_at}>{date.split('-').reverse().join('/')} {time}</time></td>
-            <td>{appointment.patient_name}</td>
-            <td>{appointment.patient_email}<br />{appointment.patient_phone}</td>
-            <td>{appointment.service_name}</td>
-            {account?.role === 'admin' && <td>{appointment.professional_name}</td>}
-            <td>{appointment.cancelled_at ? 'Cancelada' : 'Vigente'}</td>
-            {canCancel && <td>{appointment.cancelled_at ? '—' : <button type="button"
-              disabled={cancelling !== null} aria-label={`Cancelar la cita de ${appointment.patient_name} del ${date} ${time}`}
-              onClick={() => {
-                if (window.confirm('¿Cancelar esta cita? La hora volverá a estar disponible.')) {
-                  void cancelAppointment(appointment.id)
-                }
-              }}>{cancelling === appointment.id ? 'Cancelando…' : 'Cancelar'}</button>}</td>}
-          </tr>
-        })}</tbody>
-      </table>}
-    {cancelError && <p role="alert">{cancelError}</p>}
-    {account?.role === 'admin' && <><CenterEditor /><CatalogEditor /></>}
-    <p><a href="/centros/centro-bienestar">Volver al perfil público</a></p>
-  </main>
+  return <AgendaView account={account} appointments={appointments} loadFailed={loadFailed} leaving={leaving}
+    logoutFailed={logoutFailed} cancelling={cancelling} cancelError={cancelError} canCancel={canCancel}
+    onLogout={() => void logout()} onCancel={requestCancellation}
+    editors={account?.role === 'admin' && <><CenterEditor /><CatalogEditor /></>} />
 }
