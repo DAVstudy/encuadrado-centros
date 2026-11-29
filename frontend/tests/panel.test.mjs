@@ -104,6 +104,18 @@ test('session identity uses authenticated professional ID for portrait and falls
   assert.match(oldAccount, />EV</)
 })
 
+test('session identity and navigation share a sidebar separate from panel content', () => {
+  const html = render(AgendaView, {
+    account: { name: 'Elena Vidal', role: 'admin', professional_id: 1 }, appointments: [],
+    canCancel: true, cancelling: null, onLogout() {}, onCancel() {},
+  })
+  const sidebar = html.match(/<aside class="staff-sidebar"[^>]*>[\s\S]*?<\/aside>/)?.[0] ?? ''
+  assert.match(sidebar, /staff-identity/)
+  assert.match(sidebar, /Navegación del panel/)
+  assert.doesNotMatch(sidebar, /staff-appointments/)
+  assert.match(html, /class="staff-view-content"/)
+})
+
 test('one cancellation disables every row action while a request is pending', () => {
   const pending = { ...appointment, id: 8, patient_name: 'Otra persona' }
   const html = render(AgendaView, {

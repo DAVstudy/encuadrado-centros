@@ -18,22 +18,28 @@ export function AgendaView({ account, appointments, loadFailed, leaving, logoutF
           {leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}
         </button>}
       </div>
-      {account && <SessionIdentity account={account} />}
-      {account && <PanelNavigation isAdmin={account.role === 'admin'} activeView={activeView} onSelect={setSelectedView} />}
-      {logoutFailed && <p role="alert" className="staff-alert">No se pudo cerrar sesión. Vuelve a intentarlo.</p>}
-      <section className="staff-card staff-appointments staff-view-panel" hidden={activeView !== 'appointments'} aria-labelledby="appointments-heading">
-        <h2 id="appointments-heading">Citas</h2>
-        {loadFailed ? <p role="alert" className="staff-alert">No se pudo cargar la agenda. Recarga la página para volver a intentarlo.</p>
-          : appointments === null ? <p role="status">Cargando la agenda…</p>
-          : appointments.length === 0 ? <p>No hay citas para mostrar.</p>
-          : <AppointmentTable account={account} appointments={appointments} cancelling={cancelling}
-            canCancel={canCancel} onCancel={onCancel} />}
-      </section>
-      {cancelError && <p role="alert" className="staff-alert">{cancelError}</p>}
-      {account?.role === 'admin' && <div className="staff-editors">
-        <div className="staff-view-panel" hidden={activeView !== 'settings'}>{centerEditor}</div>
-        <div className="staff-view-panel" hidden={activeView !== 'services'}>{catalogEditor}</div>
-      </div>}
+      <div className="staff-workspace">
+        {account && <aside className="staff-sidebar" aria-label="Sesión y navegación">
+          <SessionIdentity account={account} />
+          <PanelNavigation isAdmin={account.role === 'admin'} activeView={activeView} onSelect={setSelectedView} />
+        </aside>}
+        <div className="staff-view-content">
+          {logoutFailed && <p role="alert" className="staff-alert">No se pudo cerrar sesión. Vuelve a intentarlo.</p>}
+          <section className="staff-card staff-appointments staff-view-panel" hidden={activeView !== 'appointments'} aria-labelledby="appointments-heading">
+            <h2 id="appointments-heading">Citas</h2>
+            {loadFailed ? <p role="alert" className="staff-alert">No se pudo cargar la agenda. Recarga la página para volver a intentarlo.</p>
+              : appointments === null ? <p role="status">Cargando la agenda…</p>
+              : appointments.length === 0 ? <p>No hay citas para mostrar.</p>
+              : <AppointmentTable account={account} appointments={appointments} cancelling={cancelling}
+                canCancel={canCancel} onCancel={onCancel} />}
+          </section>
+          {cancelError && <p role="alert" className="staff-alert">{cancelError}</p>}
+          {account?.role === 'admin' && <div className="staff-editors">
+            <div className="staff-view-panel" hidden={activeView !== 'settings'}>{centerEditor}</div>
+            <div className="staff-view-panel" hidden={activeView !== 'services'}>{catalogEditor}</div>
+          </div>}
+        </div>
+      </div>
       <p className="staff-return"><a href={publicCenterPath}>Volver al perfil público</a></p>
     </main>
   </StaffLayout>
