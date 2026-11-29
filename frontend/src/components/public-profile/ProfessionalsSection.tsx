@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import type { PublicProfileData } from './public-profile-types'
-import elenaImage from './assets/elena-demo.jpg'
-import mateoImage from './assets/mateo-demo.jpg'
-import inesImage from './assets/ines-demo.jpg'
+import type { PublicProfileData } from './types'
+import elenaImage from '../../assets/elena-demo.jpg'
+import mateoImage from '../../assets/mateo-demo.jpg'
+import inesImage from '../../assets/ines-demo.jpg'
 
 // Fictional demo portraits only. Professional names and the roster come from Flask.
 const portraits: Record<number, string> = { 1: elenaImage, 2: mateoImage, 3: inesImage }

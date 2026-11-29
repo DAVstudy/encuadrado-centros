@@ -1,4 +1,4 @@
-import type { PublicProfileData } from './public-profile-types'
+import type { PublicProfileData } from './types'
 
 type Props = {
   services: PublicProfileData['services']

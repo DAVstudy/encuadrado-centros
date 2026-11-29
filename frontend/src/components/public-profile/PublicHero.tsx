@@ -1,5 +1,5 @@
-import type { PublicProfileData } from './public-profile-types'
-import clinicImage from './assets/clinic-demo.jpg'
+import type { PublicProfileData } from './types'
+import clinicImage from '../../assets/clinic-demo.jpg'
 
 export function PublicHero({ profile }: { profile: PublicProfileData }) {
   return (

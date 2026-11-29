@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import type { PublicProfileData } from './public-profile-types'
+import type { PublicProfileData } from './types'
 import { PublicHeader } from './PublicHeader'
 import { PublicHero } from './PublicHero'
 import { ServicesSection } from './ServicesSection'
 import { ProfessionalsSection } from './ProfessionalsSection'
 
-export type { PublicProfileData } from './public-profile-types'
+export type { PublicProfileData } from './types'
 
 type Props = {
   profile: PublicProfileData | null

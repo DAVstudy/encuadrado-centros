@@ -1,8 +1,8 @@
-import logo from './assets/logo-demo.png'
-import servicesIcon from './assets/icons/cuidado-de-la-salud.png'
-import teamIcon from './assets/icons/equipo-medico.png'
-import bookingIcon from './assets/icons/agenda.png'
-import accessIcon from './assets/icons/administracion.png'
+import logo from '../../assets/logo-demo.png'
+import servicesIcon from '../../assets/icons/cuidado-de-la-salud.png'
+import teamIcon from '../../assets/icons/equipo-medico.png'
+import bookingIcon from '../../assets/icons/agenda.png'
+import accessIcon from '../../assets/icons/administracion.png'
 
 export function PublicHeader({ name, showSections }: { name: string; showSections: boolean }) {
   return (

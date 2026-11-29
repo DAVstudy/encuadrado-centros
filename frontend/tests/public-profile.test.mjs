@@ -8,9 +8,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
+const publicComponents = new URL('../src/components/public-profile/', import.meta.url)
 
 // Compile the actual component in memory; do not generate files in the worktree.
-function components(file = new URL('../src/PublicProfile.tsx', import.meta.url)) {
+function components(file = new URL('PublicProfile.tsx', publicComponents)) {
   const source = readFileSync(file, 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS },
@@ -74,7 +75,7 @@ test('navigation has the supplied logo and four icons without losing accessible 
 })
 
 test('standalone hero uses current center data without visible fictional-image captions', () => {
-  const { PublicHero } = components(new URL('../src/PublicHero.tsx', import.meta.url))
+  const { PublicHero } = components(new URL('PublicHero.tsx', publicComponents))
   const html = renderToStaticMarkup(createElement(PublicHero, { profile }))
   assert.match(html, /<h1[^>]*id="public-title"[^>]*>Centro de prueba<\/h1>/)
   assert.ok(html.includes(profile.description))
@@ -130,7 +131,7 @@ for (const [file, name, props, region] of [
 ]) {
   test(`${name} renders the same content independently and inside the public profile`, () => {
     const { PublicProfile } = components()
-    const section = components(new URL(`../src/${file}.tsx`, import.meta.url))[name]
+    const section = components(new URL(`${file}.tsx`, publicComponents))[name]
     const standalone = renderToStaticMarkup(createElement(section, props)).match(region)?.[0]
     const composed = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice })).match(region)?.[0]
     assert.ok(standalone, `Missing section: ${name}`)

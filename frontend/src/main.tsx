@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Agenda, Login } from './panel'
-import { PublicProfile } from './PublicProfile'
-import './public-profile.css'
+import { PublicProfile } from './components/public-profile/PublicProfile'
+import './components/public-profile/public-profile.css'
 
 const api = '/api/public/centro-bienestar'
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' })
