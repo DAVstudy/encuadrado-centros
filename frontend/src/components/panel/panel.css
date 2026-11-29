@@ -73,6 +73,8 @@
 .staff-table-scroll th { background: #fff1e7; font-size: .9rem; }
 .staff-table-scroll time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .staff-table-scroll tr.is-cancelled { background: #f4e9e5; color: #70463a; }
+.staff-appointment-status { display: block; width: fit-content; margin-top: .35rem; padding: .1rem .5rem; border-radius: 1rem; background: #fff1e7; color: var(--staff-primary); font-size: .8rem; font-weight: 650; }
+.is-cancelled .staff-appointment-status { background: #e7d8d2; color: #70463a; }
 .staff-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .staff-cancel-mobile { display: none; }
 .staff-editors { min-width: 0; }
@@ -91,6 +93,10 @@
 .staff-editors form p { margin-block: .75rem; }
 .staff-editors button { min-height: 40px; padding: .45rem .75rem; border: 1px solid var(--staff-primary); border-radius: .5rem; background: var(--staff-primary); color: white; cursor: pointer; }
 .staff-editors button:disabled { opacity: .65; cursor: wait; }
+.staff-service-actions .staff-edit-service { background: #fff1e7; color: var(--staff-primary); border-color: var(--staff-primary); }
+.staff-service-actions .staff-edit-service:hover { background: #fce0cc; }
+.staff-service-actions .staff-retire-service { background: #b42318; color: white; border-color: #b42318; }
+.staff-service-actions .staff-retire-service:hover { background: #8f1d14; border-color: #8f1d14; }
 
 @media (min-width: 960px) {
   .staff-workspace:has(.staff-sidebar) { grid-template-columns: 15rem minmax(0, 1fr); align-items: start; }

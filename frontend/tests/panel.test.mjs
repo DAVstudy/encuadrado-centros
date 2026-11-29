@@ -19,6 +19,16 @@ const appointment = {
   patient_name: 'Ana Demo', patient_email: 'ana@example.test', patient_phone: '+56 9 1234 5678', cancelled_at: null,
 }
 
+test('limited accounts see active and cancelled status without an action or status column', () => {
+  const html = render(AppointmentTable, {
+    account: { name: 'Inés Silva', role: 'limited' }, canCancel: false, cancelling: null, onCancel() {},
+    appointments: [appointment, { ...appointment, id: 99, cancelled_at: '2040-02-01T10:00' }],
+  })
+  assert.match(html, /class="staff-appointment-status">Vigente<\/span>/)
+  assert.match(html, /class="staff-appointment-status">Cancelada<\/span>/)
+  assert.doesNotMatch(html, /<th[^>]*>Estado<\/th>|Acciones|<button/)
+})
+
 test('login keeps native required credentials and shows pending and errors', () => {
   const html = render(LoginForm, { pending: false, error: '' })
   assert.match(html, /<input[^>]*type="email"[^>]*autoComplete="username"[^>]*maxLength="254"[^>]*required=""[^>]*name="email"/)
