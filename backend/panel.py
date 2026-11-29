@@ -75,7 +75,7 @@ def revoke_current_session(db):
 
 
 def identity(account):
-    return {"role": account["role"], "name": account["name"]}
+    return {"role": account["role"], "name": account["name"], "professional_id": account["professional_id"]}
 
 
 @api.post("/session")

@@ -128,6 +128,7 @@ function CatalogEditor() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [formOpen, setFormOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -143,6 +144,7 @@ function CatalogEditor() {
 
   function selectService(service: Service | null) {
     setEditing(service)
+    setFormOpen(true)
     setError('')
     setNotice('')
   }
@@ -193,17 +195,21 @@ function CatalogEditor() {
     <h2 id="catalog-heading">Gestionar catálogo de servicios</h2>
     {services ? <>
       {services.length === 0 ? <p>No hay servicios activos.</p> : <ul>
-        {services.map(service => <li key={service.id}>
-          {service.name} · {service.price_clp} CLP · {service.duration_minutes} min{' '}
-          <button type="button" disabled={saving} onClick={() => selectService(service)}
-            aria-label={`Editar ${service.name}`}>Editar</button>{' '}
-          <button type="button" disabled={saving} aria-label={`Retirar ${service.name}`} onClick={() => {
-            if (window.confirm(`¿Retirar «${service.name}» de las nuevas reservas?`)) {
-              void changeCatalog('DELETE', service.id, {})
-            }
-          }}>Retirar</button>
+        {services.map(service => <li className="staff-service-row" key={service.id}>
+          <span>{service.name} · {service.price_clp} CLP · {service.duration_minutes} min</span>
+          <span className="staff-service-actions">
+            <button type="button" disabled={saving} onClick={() => selectService(service)}
+              aria-label={`Editar ${service.name}`}>Editar</button>
+            <button type="button" disabled={saving} aria-label={`Retirar ${service.name}`} onClick={() => {
+              if (window.confirm(`¿Retirar «${service.name}» de las nuevas reservas?`)) {
+                void changeCatalog('DELETE', service.id, {})
+              }
+            }}>Retirar</button>
+          </span>
         </li>)}
       </ul>}
+      <button type="button" className="staff-create-service" disabled={saving} onClick={() => selectService(null)}>Crear servicio</button>
+      <div className="staff-service-form" hidden={!formOpen}>
       <form key={editing?.id ?? 'new'} onSubmit={submit}>
         <fieldset disabled={saving}>
           <legend>{editing ? `Editar ${editing.name}` : 'Crear servicio'}</legend>
@@ -216,6 +222,7 @@ function CatalogEditor() {
           {editing && <button type="button" onClick={() => selectService(null)}>Nuevo servicio</button>}
         </fieldset>
       </form>
+      </div>
     </> : !error && <p role="status">Cargando el catálogo…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -301,5 +308,6 @@ export function Agenda() {
   return <AgendaView account={account} appointments={appointments} loadFailed={loadFailed} leaving={leaving}
     logoutFailed={logoutFailed} cancelling={cancelling} cancelError={cancelError} canCancel={canCancel}
     onLogout={() => void logout()} onCancel={requestCancellation}
-    editors={account?.role === 'admin' && <><CenterEditor /><CatalogEditor /></>} />
+    centerEditor={account?.role === 'admin' && <CenterEditor />}
+    catalogEditor={account?.role === 'admin' && <CatalogEditor />} />
 }

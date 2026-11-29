@@ -7,6 +7,8 @@ import { loadComponent } from './component-loader.mjs'
 const { LoginForm } = loadComponent(new URL('../src/components/panel/LoginForm.tsx', import.meta.url))
 const { AgendaView } = loadComponent(new URL('../src/components/panel/AgendaView.tsx', import.meta.url))
 const { AppointmentTable } = loadComponent(new URL('../src/components/panel/AppointmentTable.tsx', import.meta.url))
+const { SessionIdentity } = loadComponent(new URL('../src/components/panel/SessionIdentity.tsx', import.meta.url))
+const { PanelNavigation } = loadComponent(new URL('../src/components/panel/PanelNavigation.tsx', import.meta.url))
 
 function render(Component, props) {
   return renderToStaticMarkup(createElement(Component, props))
@@ -30,21 +32,31 @@ test('login keeps native required credentials and shows pending and errors', () 
 
 test('agenda roles expose only their established columns, actions, and admin editors', () => {
   const base = { appointments: [appointment], loadFailed: false, cancelling: null, cancelError: '', onLogout() {}, onCancel() {} }
-  const admin = render(AgendaView, { ...base, canCancel: true, account: { name: 'Admin', role: 'admin' }, editors: createElement('div', null, 'Centro y catálogo') })
+  const admin = render(AgendaView, { ...base, canCancel: true, account: { name: 'Admin', role: 'admin' },
+    centerEditor: createElement('div', null, 'Configuración del centro'), catalogEditor: createElement('div', null, 'Catálogo de servicios') })
   assert.match(admin, /<th scope="col">Profesional<\/th>/)
   assert.match(admin, /Citas del centro/)
   assert.match(admin, /Cancelar/)
-  assert.match(admin, /Centro y catálogo/)
+  assert.match(admin, /Configuración del centro/)
+  assert.match(admin, /Catálogo de servicios/)
+  assert.match(admin, /Configuración/)
+  assert.match(admin, /Servicios/)
+  assert.match(admin, /Citas/)
+  assert.match(admin, /class="staff-view-panel" hidden=""/)
+  assert.match(admin, /aria-current="page"/)
+  assert.match(admin, /name="Admin"|>Admin</)
 
   const member = render(AgendaView, { ...base, canCancel: true, account: { name: 'Miembro', role: 'member' } })
   assert.doesNotMatch(member, /<th scope="col">Profesional<\/th>/)
   assert.match(member, /Mis citas/)
   assert.match(member, /Cancelar/)
   assert.doesNotMatch(member, /Editar perfil|Gestionar catálogo/)
+  assert.doesNotMatch(member, /Configuración|Servicios/)
 
   const limited = render(AgendaView, { ...base, canCancel: false, account: { name: 'Limitado', role: 'limited' }, editors: createElement('div', null, 'Centro y catálogo') })
   assert.match(limited, /solo lectura/)
   assert.doesNotMatch(limited, /<th scope="col">Profesional<\/th>|Acciones|Cancelar|Centro y catálogo/)
+  assert.doesNotMatch(limited, /Configuración|Servicios/)
   assert.doesNotMatch(limited, /\b\d{1,2}\.\d{3}\.\d{3}-[\dkK]\b/)
 })
 
@@ -58,6 +70,38 @@ test('agenda handles loading, failure, empty, and cancelled rows accessibly', ()
   assert.doesNotMatch(cancelled, /<button[^>]*>Cancelar<\/button>/)
   assert.match(cancelled, /role="region"[^>]*tabindex="0"/)
   assert.match(cancelled, /<caption>Mis citas<\/caption>/)
+})
+
+test('appointment table omits private contact and status columns and separates date from time', () => {
+  const html = render(AppointmentTable, { account: { name: 'Admin', role: 'admin' }, appointments: [appointment],
+    cancelling: null, canCancel: true, onCancel() {} })
+  assert.doesNotMatch(html, /Contacto|Estado|ana@example\.test|\+56 9 1234 5678/)
+  assert.match(html, /03\/02\/2040<\/time><br\/><time[^>]*>10:30/)
+  assert.match(html, /aria-label="Cancelar la cita de Ana Demo del 2040-02-03 10:30"[^>]*><span[^>]*>×/)
+})
+
+test('navigation exposes only role-authorized views and resets non-admin view to appointments', () => {
+  const admin = render(PanelNavigation, { isAdmin: true, activeView: 'services', onSelect() {} })
+  assert.match(admin, /Citas/)
+  assert.match(admin, /Servicios/)
+  assert.match(admin, /Configuración/)
+  assert.equal((admin.match(/aria-current="page"/g) ?? []).length, 1)
+  const member = render(PanelNavigation, { isAdmin: false, activeView: 'appointments', onSelect() {} })
+  assert.match(member, /Citas/)
+  assert.doesNotMatch(member, /Servicios|Configuración/)
+})
+
+test('session identity uses authenticated professional ID for portrait and falls back to initials', () => {
+  const known = render(SessionIdentity, { account: { name: 'Elena Vidal', role: 'member', professional_id: 1 } })
+  assert.match(known, /staff-identity/)
+  assert.match(known, /Elena Vidal/)
+  assert.match(known, /Miembro/)
+  assert.match(known, /elena-demo\.jpg/)
+  const unknown = render(SessionIdentity, { account: { name: 'Elena Vidal', role: 'admin', professional_id: 999 } })
+  assert.match(unknown, />EV</)
+  assert.doesNotMatch(unknown, /<img/)
+  const oldAccount = render(SessionIdentity, { account: { name: 'Elena Vidal', role: 'admin' } })
+  assert.match(oldAccount, />EV</)
 })
 
 test('one cancellation disables every row action while a request is pending', () => {
