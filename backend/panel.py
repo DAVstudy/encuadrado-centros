@@ -135,11 +135,12 @@ def agenda():
     if account is None:
         return {"error": "authentication_required"}, 401
 
-    query = """SELECT a.id, a.starts_at, a.service_name, a.patient_name,
-                      a.patient_email, a.patient_phone, a.cancelled_at, p.name AS professional_name
-               FROM appointments a JOIN professionals p ON p.id = a.professional_id"""
+    contact_columns = "" if account["role"] == "limited" else ", a.patient_email, a.patient_phone"
+    query = f"""SELECT a.id, a.starts_at, a.service_name, a.patient_name{contact_columns},
+                       a.cancelled_at, p.name AS professional_name
+                FROM appointments a JOIN professionals p ON p.id = a.professional_id"""
     params = ()
-    if account["role"] != "admin":
+    if account["role"] == "member":
         query += " WHERE a.professional_id = ?"
         params = (account["professional_id"],)
     with database() as db:
@@ -149,6 +150,12 @@ def agenda():
 
 def valid_text(value):
     return isinstance(value, str) and not re.search(r"[\x00\ud800-\udfff]", value)
+
+
+def can_access_center(account):
+    return account["role"] == "admin" or (
+        account["role"] == "limited" and request.method in ("GET", "HEAD")
+    )
 
 
 @api.post("/appointments/<int:appointment_id>/cancel")
@@ -187,7 +194,7 @@ def edit_center():
     account = active_account()
     if account is None:
         return {"error": "authentication_required"}, 401
-    if account["role"] != "admin":
+    if not can_access_center(account):
         return {"error": "forbidden"}, 403
     if request.method != "PUT":
         with database() as db:
@@ -219,7 +226,7 @@ def catalog(service_id=None):
     account = active_account()
     if account is None:
         return {"error": "authentication_required"}, 401
-    if account["role"] != "admin":
+    if not can_access_center(account):
         return {"error": "forbidden"}, 403
     if request.method in ("GET", "HEAD"):
         with database() as db:

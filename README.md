@@ -73,16 +73,16 @@ Al cerrar sesión, Flask revoca la sesión actual en SQLite. Las sesiones caduca
 | --- | --- | --- |
 | `admin@demo.test` | Elena Vidal | Todas las citas y el profesional que atiende cada una |
 | `miembro@demo.test` | Mateo Reyes | Solo sus citas |
-| `limitado@demo.test` | Inés Silva | Solo sus citas, en modo de solo lectura |
+| `limitado@demo.test` | Inés Silva | Todas las citas, servicios y configuración del centro, en modo de solo lectura |
 
 1. Crea una reserva pública con Mateo Reyes usando datos ficticios.
 2. Abre **Agenda interna** (`/agenda`). Sin sesión te lleva a `/iniciar-sesion`. Entra como miembro con la contraseña usada al crear la demo (`echo "$ENCUADRADO_DEMO_PASSWORD"` en la terminal de Flask si sigues usando el valor inicial). Comprueba la identidad de la sesión, el rol, paciente, fecha, hora y servicio. La tabla ya no muestra correo, teléfono ni una columna de estado.
-3. Cierra sesión y entra como limitado: no debe aparecer la reserva de Mateo. Si creas otra reserva pública con Inés, aparecerá en su agenda, sin controles de edición.
+3. Cierra sesión y entra como limitado: debe aparecer la reserva de Mateo junto con las de los demás profesionales, identificando quién atiende. Abre **Servicios** y **Configuración**: puedes consultar sus datos, pero no hay formularios ni controles para crear, editar, retirar, guardar o cancelar citas.
 4. Cierra sesión y entra como administrador: deben aparecer ambas citas, cada una con el profesional correspondiente. Cierra sesión y vuelve a abrir `/agenda`: debe pedir acceso otra vez.
 
 El acceso y la agenda usan la misma identidad visual naranja que el perfil público. En pantallas estrechas, la tabla conserva sus encabezados y permite desplazamiento horizontal dentro de una región enfocable por teclado; las columnas y acciones visibles siguen dependiendo del rol y de los datos entregados por el servidor.
 
-El administrador navega entre **Citas**, **Servicios** y **Configuración** desde la barra lateral, adaptada a navegación compacta en móvil. Los demás roles solo reciben su navegación de citas. Las secciones administrativas se ocultan sin desmontar sus editores, para conservar borradores y operaciones pendientes al cambiar de vista.
+El administrador y el limitado navegan entre **Citas**, **Servicios** y **Configuración** desde la barra lateral, adaptada a navegación compacta en móvil. El limitado consulta las tres secciones sin modificar datos; el miembro solo accede a sus citas. Las secciones se ocultan sin desmontarse, para conservar los borradores del administrador al cambiar de vista. La API también bloquea las modificaciones del limitado; su agenda no incluye correo ni teléfono de pacientes.
 
 Todos los perfiles ven «Vigente» o «Cancelada» debajo del servicio, sin una columna nueva de estado. El perfil limitado sigue sin acciones de cancelación. En el catálogo, **Editar** usa naranja claro y **Retirar** rojo; la distinción es visual y conserva las operaciones y confirmaciones existentes.
 
@@ -153,7 +153,7 @@ Estas reglas describen el comportamiento previsto y sus identificadores permiten
 | ID | Regla |
 | --- | --- |
 | RN-01 | El MVP opera con un solo centro. Cada profesional de la demo pertenece a ese centro. |
-| RN-02 | El administrador puede consultar todas las citas del centro. El miembro y el limitado solo pueden consultar las propias. El limitado no puede realizar cambios. |
+| RN-02 | El administrador y el limitado pueden consultar todas las citas del centro, sus servicios y su configuración. El miembro solo puede consultar sus propias citas. El limitado no puede modificar datos ni cancelar citas. |
 | RN-03 | Todos los profesionales del centro ofrecen todos sus servicios activos. |
 | RN-04 | Para confirmar una cita se requiere un profesional, un servicio activo del mismo centro y el nombre, correo y teléfono del paciente. El paciente no necesita una cuenta. |
 | RN-05 | La cita debe comenzar y terminar dentro del horario del centro. Los inicios posibles se ofrecen cada 15 minutos; no se exige un descanso entre citas. |
@@ -171,7 +171,7 @@ Estas reglas describen el comportamiento previsto y sus identificadores permiten
 
 - **Idioma:** la aplicación se presenta en español. El MVP no incluye selector de idioma.
 - **Perfil público:** el paciente puede empezar por el servicio o por el profesional. Ambos caminos convergen en el mismo selector de día y hora y en el mismo formulario. Se muestran las horas de un día a la vez y no se envían notificaciones. La URL se deriva del nombre inicial del centro.
-- **Panel:** requiere iniciar sesión con correo y contraseña, permite cerrar sesión y muestra el rol activo. El supuesto detrás de RN-02 es que el limitado es un profesional con acceso de solo lectura a su propia agenda, no un inspector del centro.
+- **Panel:** requiere iniciar sesión con correo y contraseña, permite cerrar sesión y muestra el rol activo. El limitado tiene acceso de lectura al centro completo (citas, servicios y configuración), no solo a la agenda del profesional asociado a su cuenta. Solo el administrador edita servicios y configuración; el miembro conserva la cancelación de sus propias citas.
 - **Horario:** se usa el mismo horario de atención todos los días. La apertura y el cierre deben ocurrir dentro del mismo día calendario, entre las 00:00 y las 23:59, con la apertura estrictamente antes del cierre. No se admiten horarios que crucen la medianoche: por ejemplo, abrir a las 12:00 y cerrar a las 02:00 se rechaza porque ese cierre correspondería al día siguiente.
 - **Fecha y hora de las reservas:** para el MVP, el mes reservable se calcula con la fecha local del servidor. Las horas de las citas se guardan y muestran tal como se eligen, sin conversión de zonas horarias.
 - **Datos de demostración:** tres profesionales (uno por rol al activar las cuentas demo) y cinco servicios con duraciones variadas. Las citas de prueba se crean desde el flujo público.

@@ -9,7 +9,8 @@ import { PanelNavigation, type PanelView } from './PanelNavigation'
 export function AgendaView({ account, appointments, loadFailed, leaving, logoutFailed, cancelling,
   cancelError, canCancel, onLogout, onCancel, centerEditor, catalogEditor }: AgendaViewProps) {
   const [selectedView, setSelectedView] = useState<PanelView>('appointments')
-  const activeView: PanelView = account?.role === 'admin' ? selectedView : 'appointments'
+  const canViewCenter = account?.role === 'admin' || account?.role === 'limited'
+  const activeView: PanelView = canViewCenter ? selectedView : 'appointments'
   return <StaffLayout>
     <main className="staff-main staff-agenda">
       <div className="staff-page-heading">
@@ -21,7 +22,7 @@ export function AgendaView({ account, appointments, loadFailed, leaving, logoutF
       <div className="staff-workspace">
         {account && <aside className="staff-sidebar" aria-label="Sesión y navegación">
           <SessionIdentity account={account} />
-          <PanelNavigation isAdmin={account.role === 'admin'} activeView={activeView} onSelect={setSelectedView} />
+          <PanelNavigation canViewCenter={canViewCenter} activeView={activeView} onSelect={setSelectedView} />
         </aside>}
         <div className="staff-view-content">
           {logoutFailed && <p role="alert" className="staff-alert">No se pudo cerrar sesión. Vuelve a intentarlo.</p>}
@@ -34,7 +35,7 @@ export function AgendaView({ account, appointments, loadFailed, leaving, logoutF
                 canCancel={canCancel} onCancel={onCancel} />}
           </section>
           {cancelError && <p role="alert" className="staff-alert">{cancelError}</p>}
-          {account?.role === 'admin' && <div className="staff-editors">
+          {canViewCenter && <div className="staff-editors">
             <div className="staff-view-panel" hidden={activeView !== 'settings'}>{centerEditor}</div>
             <div className="staff-view-panel" hidden={activeView !== 'services'}>{catalogEditor}</div>
           </div>}

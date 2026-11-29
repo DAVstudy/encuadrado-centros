@@ -33,17 +33,26 @@ PUBLIC = f"/api/public/{booking.SLUG}"
 SERVICE = {"name": "Consulta general", "price_clp": 0, "duration_minutes": 45}
 
 
-@pytest.mark.parametrize("email,status", [(None, 401), ("miembro@demo.test", 403), ("limitado@demo.test", 403)])
-def test_catalog_is_admin_only(config, email, status):
+@pytest.mark.parametrize("email,read_status,write_status", [
+    (None, 401, 401), ("miembro@demo.test", 403, 403), ("limitado@demo.test", 200, 403),
+])
+def test_catalog_read_and_write_permissions(config, email, read_status, write_status):
     client = create_app(config).test_client()
     if email:
         assert login(client, email).status_code == 200
     before = client.get(PUBLIC).json["services"]
-    assert client.get(CATALOG).status_code == status
-    assert client.post(CATALOG, json=SERVICE).status_code == status
-    assert client.put(f"{CATALOG}/1", json=SERVICE).status_code == status
-    assert client.delete(f"{CATALOG}/1", json={}).status_code == status
+    snapshot = config["DATABASE"].read_bytes()
+    response = client.get(CATALOG)
+    assert response.status_code == read_status
+    assert client.head(CATALOG).status_code == read_status
+    if read_status == 200:
+        assert response.json == {"services": before}
+        assert response.cache_control.no_store
+    assert client.post(CATALOG, json=SERVICE).status_code == write_status
+    assert client.put(f"{CATALOG}/1", json=SERVICE).status_code == write_status
+    assert client.delete(f"{CATALOG}/1", json={}).status_code == write_status
     assert client.get(PUBLIC).json["services"] == before
+    assert config["DATABASE"].read_bytes() == snapshot
 
 
 def test_catalog_validation(config):
@@ -188,8 +197,11 @@ def test_h1_reservations_and_account_isolation(config):
     limited_appointment = reserve(anonymous, 3, "09:30")
     assert anonymous.get("/api/agenda").json == {"error": "authentication_required"}
 
+    center_appointments = [existing, admin_appointment, limited_appointment]
+    limited_rows = [{key: value for key, value in row.items() if key not in ("patient_email", "patient_phone")}
+                    for row in center_appointments]
     for (email, _, professional_id, _), expected in zip(
-        ACCOUNTS, [[existing, admin_appointment, limited_appointment], [existing], [limited_appointment]],
+        ACCOUNTS, [center_appointments, [existing], limited_rows],
         strict=True,
     ):
         client = app.test_client()
@@ -260,6 +272,24 @@ def test_limited_empty_agenda_rejects_writes(config):
     for method in ("POST", "PUT", "PATCH", "DELETE"):
         assert client.open("/api/agenda", method=method, json={}).status_code == 405
         assert config["DATABASE"].read_bytes() == before
+
+
+def test_limited_write_denials_precede_payload_validation_and_preserve_database(config):
+    app = create_app(config)
+    appointment = reserve(app.test_client(), 1, "09:00")
+    limited = app.test_client()
+    assert login(limited, "limitado@demo.test").status_code == 200
+    before = config["DATABASE"].read_bytes()
+    for method, path in [
+        ("PUT", "/api/center-settings"), ("POST", CATALOG),
+        ("PUT", f"{CATALOG}/1"), ("DELETE", f"{CATALOG}/1"),
+        ("POST", f"/api/appointments/{appointment['id']}/cancel"),
+    ]:
+        for body in ({"json": []}, {"data": "plain", "content_type": "text/plain"}):
+            response = limited.open(path, method=method, **body)
+            assert (response.status_code, response.json) == (403, {"error": "forbidden"})
+            assert response.cache_control.no_store
+            assert config["DATABASE"].read_bytes() == before
 
 
 def cancel(client, appointment_id, **kwargs):

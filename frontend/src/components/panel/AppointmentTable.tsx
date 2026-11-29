@@ -9,13 +9,13 @@ type Props = {
 }
 
 export function AppointmentTable({ account, appointments, cancelling, canCancel, onCancel }: Props) {
-  const isAdmin = account?.role === 'admin'
+  const canViewCenter = account?.role === 'admin' || account?.role === 'limited'
   return <div className="staff-table-scroll" role="region" aria-label="Tabla de citas; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
     <table>
-      <caption>{isAdmin ? 'Citas del centro' : 'Mis citas'}</caption>
+      <caption>{canViewCenter ? 'Citas del centro' : 'Mis citas'}</caption>
       <thead><tr>
         <th scope="col">Fecha y hora</th><th scope="col">Paciente</th>
-        <th scope="col">Servicio</th>{isAdmin && <th scope="col">Profesional</th>}
+        <th scope="col">Servicio</th>{canViewCenter && <th scope="col">Profesional</th>}
         {canCancel && <th scope="col">Acciones</th>}
       </tr></thead>
       <tbody>{appointments.map(appointment => {
@@ -26,7 +26,7 @@ export function AppointmentTable({ account, appointments, cancelling, canCancel,
           <td>{appointment.service_name}
             <span className="staff-appointment-status">{appointment.cancelled_at ? 'Cancelada' : 'Vigente'}</span>
           </td>
-          {isAdmin && <td>{appointment.professional_name}</td>}
+          {canViewCenter && <td>{appointment.professional_name}</td>}
           {canCancel && <td>{appointment.cancelled_at ? '—' : <button className="staff-button staff-button-quiet staff-cancel-button"
             type="button" disabled={cancelling !== null}
             aria-label={`Cancelar la cita de ${appointment.patient_name} del ${date} ${time}`}
