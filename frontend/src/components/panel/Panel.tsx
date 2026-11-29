@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { AgendaView } from './AgendaView'
 import { LoginForm } from './LoginForm'
+import { CatalogReadView, CenterSettingsReadView } from './CenterReadViews'
 import type { Account, Appointment, CenterSettings, Service } from './types'
 
 const centerApi = '/api/center-settings'
@@ -42,7 +43,7 @@ export function Login() {
   return <LoginForm pending={pending} error={error} onSubmit={submit} />
 }
 
-function CenterEditor() {
+function CenterEditor({ readOnly = false }: { readOnly?: boolean }) {
   const [settings, setSettings] = useState<CenterSettings | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -68,7 +69,7 @@ function CenterEditor() {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!settings || saving) return
+    if (readOnly || !settings || saving) return
     setSaving(true)
     setSaved(false)
     setError('')
@@ -93,8 +94,10 @@ function CenterEditor() {
     }
   }
 
+  if (readOnly && settings) return <CenterSettingsReadView settings={settings} />
+
   return <section aria-labelledby="center-heading">
-    <h2 id="center-heading">Editar perfil y horario del centro</h2>
+    <h2 id="center-heading">{readOnly ? 'Perfil y horario del centro' : 'Editar perfil y horario del centro'}</h2>
     {settings ? <form onSubmit={save}>
       <fieldset disabled={saving}>
         <legend>Perfil público y horario diario</legend>
@@ -122,7 +125,7 @@ const catalogErrors: Record<string, string> = {
   service_not_found: 'El servicio ya no está activo. Recarga la página para actualizar el catálogo.',
 }
 
-function CatalogEditor() {
+function CatalogEditor({ readOnly = false }: { readOnly?: boolean }) {
   const [services, setServices] = useState<Service[] | null>(null)
   const [editing, setEditing] = useState<Service | null>(null)
   const [saving, setSaving] = useState(false)
@@ -150,7 +153,7 @@ function CatalogEditor() {
   }
 
   async function changeCatalog(method: 'POST' | 'PUT' | 'DELETE', id: number | undefined, data: object) {
-    if (saving) return
+    if (readOnly || saving) return
     setSaving(true)
     setError('')
     setNotice('')
@@ -191,8 +194,10 @@ function CatalogEditor() {
     })
   }
 
+  if (readOnly && services) return <CatalogReadView services={services} />
+
   return <section aria-labelledby="catalog-heading">
-    <h2 id="catalog-heading">Gestionar catálogo de servicios</h2>
+    <h2 id="catalog-heading">{readOnly ? 'Catálogo de servicios' : 'Gestionar catálogo de servicios'}</h2>
     {services ? <>
       {services.length === 0 ? <p>No hay servicios activos.</p> : <ul>
         {services.map(service => <li className="staff-service-row" key={service.id}>
@@ -304,10 +309,12 @@ export function Agenda() {
   }
 
   const canCancel = account !== null && account.role !== 'limited'
+  const canViewCenter = account?.role === 'admin' || account?.role === 'limited'
+  const readOnly = account?.role !== 'admin'
 
   return <AgendaView account={account} appointments={appointments} loadFailed={loadFailed} leaving={leaving}
     logoutFailed={logoutFailed} cancelling={cancelling} cancelError={cancelError} canCancel={canCancel}
     onLogout={() => void logout()} onCancel={requestCancellation}
-    centerEditor={account?.role === 'admin' && <CenterEditor />}
-    catalogEditor={account?.role === 'admin' && <CatalogEditor />} />
+    centerEditor={canViewCenter && <CenterEditor readOnly={readOnly} />}
+    catalogEditor={canViewCenter && <CatalogEditor readOnly={readOnly} />} />
 }

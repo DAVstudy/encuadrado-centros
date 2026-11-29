@@ -9,6 +9,7 @@ const { AgendaView } = loadComponent(new URL('../src/components/panel/AgendaView
 const { AppointmentTable } = loadComponent(new URL('../src/components/panel/AppointmentTable.tsx', import.meta.url))
 const { SessionIdentity } = loadComponent(new URL('../src/components/panel/SessionIdentity.tsx', import.meta.url))
 const { PanelNavigation } = loadComponent(new URL('../src/components/panel/PanelNavigation.tsx', import.meta.url))
+const { CenterSettingsReadView, CatalogReadView } = loadComponent(new URL('../src/components/panel/CenterReadViews.tsx', import.meta.url))
 
 function render(Component, props) {
   return renderToStaticMarkup(createElement(Component, props))
@@ -40,7 +41,7 @@ test('login keeps native required credentials and shows pending and errors', () 
   assert.match(pending, /href="\/centros\/centro-bienestar"/)
 })
 
-test('agenda roles expose only their established columns, actions, and admin editors', () => {
+test('agenda roles separate center-wide reading from editing and cancellation', () => {
   const base = { appointments: [appointment], loadFailed: false, cancelling: null, cancelError: '', onLogout() {}, onCancel() {} }
   const admin = render(AgendaView, { ...base, canCancel: true, account: { name: 'Admin', role: 'admin' },
     centerEditor: createElement('div', null, 'Configuración del centro'), catalogEditor: createElement('div', null, 'Catálogo de servicios') })
@@ -63,11 +64,36 @@ test('agenda roles expose only their established columns, actions, and admin edi
   assert.doesNotMatch(member, /Editar perfil|Gestionar catálogo/)
   assert.doesNotMatch(member, /Configuración|Servicios/)
 
-  const limited = render(AgendaView, { ...base, canCancel: false, account: { name: 'Limitado', role: 'limited' }, editors: createElement('div', null, 'Centro y catálogo') })
+  const limited = render(AgendaView, { ...base, canCancel: false, account: { name: 'Limitado', role: 'limited' },
+    centerEditor: createElement('div', null, 'Datos del centro'), catalogEditor: createElement('div', null, 'Catálogo disponible') })
   assert.match(limited, /solo lectura/)
-  assert.doesNotMatch(limited, /<th scope="col">Profesional<\/th>|Acciones|Cancelar|Centro y catálogo/)
-  assert.doesNotMatch(limited, /Configuración|Servicios/)
+  assert.match(limited, /<th scope="col">Profesional<\/th>/)
+  assert.match(limited, /Citas del centro/)
+  assert.match(limited, /Datos del centro/)
+  assert.match(limited, /Catálogo disponible/)
+  assert.match(limited, /Configuración/)
+  assert.match(limited, /Servicios/)
+  assert.doesNotMatch(limited, /Acciones|Cancelar/)
   assert.doesNotMatch(limited, /\b\d{1,2}\.\d{3}\.\d{3}-[\dkK]\b/)
+})
+
+test('limited center sections show settings and services as text without mutation controls', () => {
+  const settings = { name: 'Centro Demo', description: '<Descripción>', opens_at: '09:00', closes_at: '18:00' }
+  const services = [{ id: 1, name: '<Consulta>', price_clp: 25000, duration_minutes: 30 }]
+  const html = render(AgendaView, {
+    account: { name: 'Lector', role: 'limited' }, appointments: [appointment], canCancel: false,
+    onLogout() {}, onCancel() {},
+    centerEditor: createElement(CenterSettingsReadView, { settings }),
+    catalogEditor: createElement(CatalogReadView, { services }),
+  })
+  assert.match(html, /Centro Demo/)
+  assert.match(html, /&lt;Descripción&gt;/)
+  assert.match(html, /09:00/)
+  assert.match(html, /18:00/)
+  assert.match(html, /&lt;Consulta&gt; · 25000 CLP · 30 min/)
+  assert.doesNotMatch(html, /<form|<input|<textarea|<select|Guardar|Crear servicio|Retirar|>Editar<|Cancelar/)
+  assert.match(render(CatalogReadView, { services: [] }), /No hay servicios activos/)
+  assert.match(render(CenterSettingsReadView, { settings: { ...settings, description: '' } }), /Sin descripción/)
 })
 
 test('agenda handles loading, failure, empty, and cancelled rows accessibly', () => {
@@ -90,15 +116,14 @@ test('appointment table omits private contact and status columns and separates d
   assert.match(html, /aria-label="Cancelar la cita de Ana Demo del 2040-02-03 10:30"[^>]*><span[^>]*>×/)
 })
 
-test('navigation exposes only role-authorized views and resets non-admin view to appointments', () => {
-  const admin = render(PanelNavigation, { isAdmin: true, activeView: 'services', onSelect() {} })
-  assert.match(admin, /Citas/)
-  assert.match(admin, /Servicios/)
-  assert.match(admin, /Configuración/)
-  assert.equal((admin.match(/aria-current="page"/g) ?? []).length, 1)
-  const member = render(PanelNavigation, { isAdmin: false, activeView: 'appointments', onSelect() {} })
-  assert.match(member, /Citas/)
-  assert.doesNotMatch(member, /Servicios|Configuración/)
+test('navigation exposes the three center views to admin and limited, but not member', () => {
+  for (const role of ['admin', 'member', 'limited']) {
+    const html = render(PanelNavigation, { canViewCenter: role !== 'member', activeView: 'appointments', onSelect() {} })
+    assert.match(html, /Citas/)
+    assert.equal(html.includes('Servicios'), role !== 'member')
+    assert.equal(html.includes('Configuración'), role !== 'member')
+    assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1)
+  }
 })
 
 test('session identity uses authenticated professional ID for portrait and falls back to initials', () => {
@@ -151,7 +176,7 @@ for (const role of ['admin', 'member', 'limited']) {
     const permitted = role !== 'limited'
     assert.equal((html.match(/aria-label="Cancelar la cita/g) ?? []).length, permitted ? 2 : 0)
     assert.equal((html.match(/disabled="" aria-label="Cancelar la cita/g) ?? []).length, permitted ? 2 : 0)
-    assert.equal(html.includes('<th scope="col">Profesional</th>'), role === 'admin')
+    assert.equal(html.includes('<th scope="col">Profesional</th>'), role !== 'member')
     assert.match(html, /role="region"[^>]*tabindex="0"/)
     assert.match(html, /Cancelada/)
     assert.equal((html.match(/class="staff-appointment-status">Vigente<\/span>/g) ?? []).length, 2)

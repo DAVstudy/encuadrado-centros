@@ -64,13 +64,22 @@ def center_client(app, role):
     return client
 
 
-@pytest.mark.parametrize(("role", "status"), [(None, 401), ("miembro", 403), ("limitado", 403)])
-def test_center_settings_are_admin_only(center_app, role, status):
+@pytest.mark.parametrize(("role", "read_status", "write_status"), [
+    (None, 401, 401), ("miembro", 403, 403), ("limitado", 200, 403),
+])
+def test_center_settings_read_and_write_permissions(center_app, role, read_status, write_status):
     client = center_client(center_app, role)
     baseline = client.get(PROFILE).json
-    assert client.get(SETTINGS).status_code == status
-    assert client.put(SETTINGS, json=UPDATED_CENTER).status_code == status
+    snapshot = center_app.config["DATABASE"].read_bytes()
+    response = client.get(SETTINGS)
+    assert response.status_code == read_status
+    assert client.head(SETTINGS).status_code == read_status
+    if read_status == 200:
+        assert response.json == {key: baseline[key] for key in ("name", "description", "opens_at", "closes_at")}
+        assert response.cache_control.no_store
+    assert client.put(SETTINGS, json=UPDATED_CENTER).status_code == write_status
     assert client.get(PROFILE).json == baseline
+    assert center_app.config["DATABASE"].read_bytes() == snapshot
 
 
 @pytest.mark.parametrize(("fields", "error"), [
