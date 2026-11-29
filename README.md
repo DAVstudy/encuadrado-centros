@@ -87,7 +87,7 @@ Entra desde **Acceso Profesionales** (`/iniciar-sesion`). El panel muestra el ro
 
 | Requisito | Estado | Cómo se resolvió |
 | --- | --- | --- |
-| Reagendar o cancelar una hora | Parcial | Administrador cancela cualquier cita; miembro, solo las propias. La cancelación conserva el historial y libera el bloque. No hay reagendamiento. |
+| Reagendar o cancelar una hora | Implementado | Administrador gestiona cualquier cita; miembro, solo las propias; limitado, solo lectura. Reagendar conserva la cita y sus condiciones; cancelar conserva el historial y libera el bloque. |
 | Crear un agendamiento desde la plataforma | No implementado | Las citas se crean únicamente desde el flujo público. |
 | Calendario | No implementado | La agenda interna utiliza una tabla, no un calendario. |
 | Términos y condiciones | Implementado | Texto del centro editable por administrador; lectura del limitado y aceptación obligatoria al reservar, con versión y copia por cita. |
@@ -123,6 +123,7 @@ Ejecuta los comandos desde la raíz, después de instalar las dependencias; no r
 - El horario es igual todos los días y no cruza la medianoche. Los inicios se ofrecen cada 15 minutos; la duración del servicio debe caber completa. El horario inicial es de 09:00 a 18:00.
 - El RUT declarado se valida y se transforma en un identificador con clave del servidor para impedir citas simultáneas del mismo paciente, incluso con profesionales distintos. **No se verifica la identidad ni se guarda el RUT en texto plano.**
 - Cambiar el horario o editar/retirar servicios no modifica las citas confirmadas. Renombrar el centro tampoco cambia su URL pública.
+- El equipo puede reagendar citas vigentes dentro del próximo mes, según el horario actual del centro. Se conservan profesional, servicio, duración, precio y TyC originales, incluso si el servicio fue retirado.
 - El administrador edita los TyC del centro en **Configuración** y el paciente debe aceptarlos al reservar. Cada cita conserva las condiciones aceptadas; los cambios posteriores no las modifican.
 - No se envían recordatorios ni notificaciones y el paciente no puede cancelar desde el perfil público. Los nombres y las imágenes del centro y del equipo son ficticios; las imágenes fueron generadas con IA.
 
@@ -139,7 +140,7 @@ Las pruebas automatizadas usan bases temporales y cubren reservas, solapamientos
 Para una revisión manual breve:
 
 1. Reserva en `/agendar` por servicio y luego por profesional, con datos ficticios y un RUT con dígito verificador válido. Selecciona una fecha del próximo mes, lee y acepta los TyC y comprueba la confirmación.
-2. Reserva con Mateo Reyes y entra como miembro: debe ver y poder cancelar esa cita, pero no las de otros profesionales.
+2. Reserva con Mateo Reyes y entra como miembro: debe ver y poder reagendar o cancelar esa cita, pero no las de otros profesionales. Comprueba que al reagendar cambia el horario y se libera el anterior.
 3. Cambia al limitado: debe consultar todas las citas, servicios y configuración sin modificar nada. Como administrador, verifica edición del centro y gestión del catálogo.
 4. Cancela una cita y comprueba que el bloque vuelve a ofrecerse; detén y reinicia la demo para verificar que conserva los cambios.
 

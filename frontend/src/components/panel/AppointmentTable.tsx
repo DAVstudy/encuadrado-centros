@@ -6,9 +6,11 @@ type Props = {
   cancelling: number | null
   canCancel: boolean
   onCancel: (id: number) => void
+  onReschedule?: (id: number) => void
+  actionsDisabled?: boolean
 }
 
-export function AppointmentTable({ account, appointments, cancelling, canCancel, onCancel }: Props) {
+export function AppointmentTable({ account, appointments, cancelling, canCancel, onCancel, onReschedule, actionsDisabled = false }: Props) {
   const canViewCenter = account?.role === 'admin' || account?.role === 'limited'
   return <div className="staff-table-scroll" role="region" aria-label="Tabla de citas; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
     <table>
@@ -27,12 +29,17 @@ export function AppointmentTable({ account, appointments, cancelling, canCancel,
             <span className="staff-appointment-status">{appointment.cancelled_at ? 'Cancelada' : 'Vigente'}</span>
           </td>
           {canViewCenter && <td>{appointment.professional_name}</td>}
-          {canCancel && <td>{appointment.cancelled_at ? '—' : <button className="staff-button staff-button-quiet staff-cancel-button"
-            type="button" disabled={cancelling !== null}
+          {canCancel && <td>{appointment.cancelled_at ? '—' : <div className="staff-appointment-actions">
+            {onReschedule && <button className="staff-button staff-button-quiet" type="button"
+              disabled={cancelling !== null || actionsDisabled}
+              aria-label={`Reagendar la cita de ${appointment.patient_name} del ${date} ${time}`}
+              onClick={() => onReschedule(appointment.id)}>Reagendar</button>}
+            <button className="staff-button staff-button-quiet staff-cancel-button"
+            type="button" disabled={cancelling !== null || actionsDisabled}
             aria-label={`Cancelar la cita de ${appointment.patient_name} del ${date} ${time}`}
             onClick={() => onCancel(appointment.id)}>
             {cancelling === appointment.id ? 'Cancelando…' : <><span className="staff-cancel-mobile" aria-hidden="true">×</span><span className="staff-cancel-desktop">Cancelar</span></>}
-          </button>}</td>}
+          </button></div>}</td>}
         </tr>
       })}</tbody>
     </table>

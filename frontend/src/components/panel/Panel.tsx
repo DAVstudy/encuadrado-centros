@@ -3,6 +3,7 @@ import { AgendaView } from './AgendaView'
 import { LoginForm } from './LoginForm'
 import { CatalogReadView, CenterSettingsReadView } from './CenterReadViews'
 import type { Account, Appointment, CenterSettings, Service } from './types'
+import { RescheduleForm, type RescheduledAppointment } from './RescheduleForm'
 
 const centerApi = '/api/center-settings'
 const settingsErrors: Record<string, string> = {
@@ -247,6 +248,8 @@ export function Agenda() {
   const [logoutFailed, setLogoutFailed] = useState(false)
   const [cancelling, setCancelling] = useState<number | null>(null)
   const [cancelError, setCancelError] = useState('')
+  const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
+  const [rescheduleMessage, setRescheduleMessage] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -290,7 +293,7 @@ export function Agenda() {
   }
 
   async function cancelAppointment(id: number) {
-    if (cancelling !== null) return
+    if (cancelling !== null || rescheduling !== null) return
     setCancelling(id)
     setCancelError('')
     try {
@@ -308,9 +311,27 @@ export function Agenda() {
   }
 
   function requestCancellation(id: number) {
+    if (rescheduling !== null || cancelling !== null) return
     if (window.confirm('¿Cancelar esta cita? La hora volverá a estar disponible.')) {
       void cancelAppointment(id)
     }
+  }
+
+  function requestRescheduling(id: number) {
+    if (cancelling !== null || rescheduling !== null) return
+    const appointment = appointments?.find(item => item.id === id && !item.cancelled_at)
+    if (!appointment || account?.role === 'limited') return
+    setCancelError('')
+    setRescheduleMessage('')
+    setRescheduling(appointment)
+  }
+
+  function rescheduled(value: RescheduledAppointment) {
+    setAppointments(previous => previous?.map(appointment => appointment.id === value.id
+      ? { ...appointment, starts_at: value.starts_at } : appointment)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.id - b.id) ?? null)
+    setRescheduling(null)
+    setRescheduleMessage('Cita reagendada. Se conservaron el servicio, el valor y las condiciones aceptadas.')
   }
 
   const canCancel = account !== null && account.role !== 'limited'
@@ -320,6 +341,10 @@ export function Agenda() {
   return <AgendaView account={account} appointments={appointments} loadFailed={loadFailed} leaving={leaving}
     logoutFailed={logoutFailed} cancelling={cancelling} cancelError={cancelError} canCancel={canCancel}
     onLogout={() => void logout()} onCancel={requestCancellation}
+    onReschedule={canCancel ? requestRescheduling : undefined} actionsDisabled={rescheduling !== null}
+    rescheduleMessage={rescheduleMessage}
+    rescheduleEditor={rescheduling && <RescheduleForm key={rescheduling.id} appointment={rescheduling}
+      onClose={() => setRescheduling(null)} onSaved={rescheduled} />}
     centerEditor={canViewCenter && <CenterEditor readOnly={readOnly} />}
     catalogEditor={canViewCenter && <CatalogEditor readOnly={readOnly} />} />
 }
