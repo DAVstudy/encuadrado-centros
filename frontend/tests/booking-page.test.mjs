@@ -9,6 +9,11 @@ function render(props) {
   return renderToStaticMarkup(createElement(BookingPage, props))
 }
 
+function renderComponent(name, props, file = 'BookingPage') {
+  const component = loadComponent(new URL(`../src/components/booking/${file}.tsx`, import.meta.url))[name]
+  return renderToStaticMarkup(createElement(component, props))
+}
+
 const profile = {
   name: 'Centro de prueba', description: 'Perfil actual', opens_at: '10:00', closes_at: '17:00',
   first_date: '2040-02-01', last_date: '2040-02-29',
@@ -34,6 +39,31 @@ test('booking navigation returns to actual profile sections rather than dead pag
     assert.ok(html.includes(`href="${target}"`), `Missing destination: ${target}`)
   }
   assert.ok(html.includes('id="reservar"'))
+})
+
+test('booking page has distinct completion copy and an in-progress calendar anchor', () => {
+  const html = render({ profile })
+  assert.ok(html.includes('href="#reservar"'))
+  const beforeCompletion = renderComponent('BookingNavigation', { name: profile.name, showSections: true, completed: false })
+  const afterCompletion = renderComponent('BookingNavigation', { name: profile.name, showSections: true, completed: true })
+  assert.ok(beforeCompletion.includes('href="#reservar"'))
+  assert.ok(afterCompletion.includes('href="/agendar"'))
+  const complete = renderComponent('BookingPageHeading', { completed: true })
+  assert.ok(complete.includes('¡Cita confirmada!'))
+  assert.ok(complete.includes('Agendar otra cita'))
+  assert.ok(!complete.includes('Agenda tu próxima cita'))
+})
+
+test('completed booking receipt provides an ordinary new-booking navigation', () => {
+  const receipt = renderComponent('BookingReceipt', {
+    confirmation: {
+      id: 42, starts_at: '2040-02-01T09:30', ends_at: '2040-02-01T10:00',
+      service_name: 'Sesión Psicológica', professional_name: 'Elena Vidal', price_clp: 25000,
+    },
+  }, 'BookingForm')
+  assert.ok(receipt.includes('Cita confirmada'))
+  assert.ok(receipt.includes('href="/agendar"'))
+  assert.ok(receipt.includes('Agendar otra cita'))
 })
 
 test('booking loading and failure states do not mount a blank or invented reservation form', () => {

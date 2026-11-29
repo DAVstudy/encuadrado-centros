@@ -33,6 +33,7 @@ export function BookingSelection(props: Props) {
   return (
     <fieldset className="booking-step">
       <legend>1. Servicio o profesional</legend>
+      <p className="booking-mode-question">¿Cómo quieres comenzar tu reserva?</p>
       <div className="booking-mode" role="group" aria-label="Deseas reservar por:">
         <label><input type="radio" name="booking-entry" value="service" checked={props.entry === 'service'}
           onChange={() => props.onEntryChange('service')} /> Por servicio</label>
