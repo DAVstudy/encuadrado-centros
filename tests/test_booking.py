@@ -23,6 +23,8 @@ BOOKING = {
     "patient_email": "patient@example.test",
     "patient_phone": "+56912345678",
     "patient_rut": "12.345.678-5",
+    "terms_accepted": True,
+    "terms_version": 1,
 }
 RUT_KEY = "test-only-patient-rut-key"
 SETTINGS = "/api/center-settings"
@@ -30,6 +32,122 @@ UPDATED_CENTER = {
     "name": "Centro Armonía", "description": "á" * 400,
     "opens_at": "10:05", "closes_at": "11:00",
 }
+
+
+def test_initial_terms_read_as_center_policy_without_demo_instructions(app):
+    terms = app.test_client().get(PROFILE).json["terms_text"]
+    assert terms.startswith("Términos y condiciones de reserva — Centro Bienestar\n")
+    for word in ("demo", "ficticio", "ficticios", "instalación", "identificador protegido", "versión"):
+        assert word not in terms.lower()
+    for section in ("1. Agendamiento", "2. Cambios, cancelaciones y puntualidad", "3. Protección de datos personales"):
+        assert terms.count(section) == 1
+
+
+@pytest.mark.parametrize("acceptance", [None, False, 1, "true", [], {}])
+def test_booking_requires_exact_terms_acceptance(app, acceptance):
+    client = app.test_client()
+    payload = {**BOOKING, "terms_accepted": acceptance}
+    if acceptance is None:
+        payload.pop("terms_accepted")
+    response = client.post(f"{PROFILE}/appointments", json=payload)
+    assert (response.status_code, response.json) == (400, {"error": "terms_acceptance_required"})
+    with closing(booking.connect(app.config["DATABASE"])) as db:
+        assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
+
+
+def test_terms_versions_snapshots_and_restart(center_app):
+    from datetime import datetime, timezone
+
+    admin = center_client(center_app, "admin")
+    public = center_app.test_client()
+    original = public.get(PROFILE).json
+    before = datetime.now(timezone.utc)
+    assert public.post(f"{PROFILE}/appointments", json=BOOKING).status_code == 201
+    terms = "  Condiciones nuevas\n<script>alert('texto seguro')</script>\nAvisar con 24 horas.  "
+    settings = admin.get(SETTINGS).json
+    saved = admin.put(SETTINGS, json={**settings, "terms_text": terms, "terms_version": 999})
+    assert saved.status_code == 200
+    assert (saved.json["terms_text"], saved.json["terms_version"]) == (terms, 2)
+    assert admin.put(SETTINGS, json=saved.json).json == saved.json
+    restarted = create_app(center_app.config).test_client()
+    assert restarted.get(PROFILE).json["terms_text"] == terms
+    payload = {**BOOKING, "starts_at": f"{DAY}T10:00"}
+    stale = restarted.post(f"{PROFILE}/appointments", json=payload)
+    assert (stale.status_code, stale.json) == (409, {
+        "error": "terms_changed", "terms_text": terms, "terms_version": 2,
+    })
+    for version in (None, True, "2", 2.0):
+        invalid = restarted.post(f"{PROFILE}/appointments", json={**payload, "terms_version": version})
+        assert invalid.status_code == 400
+        assert invalid.json == {"error": "invalid_terms_version"}
+    with closing(booking.connect(center_app.config["DATABASE"])) as db:
+        rows = db.execute("SELECT terms_text, terms_version, terms_accepted_at FROM appointments").fetchall()
+        assert len(rows) == 1
+        assert tuple(rows[0])[:2] == (original["terms_text"], 1)
+        assert before <= datetime.fromisoformat(rows[0]["terms_accepted_at"]) <= datetime.now(timezone.utc)
+    assert restarted.post(f"{PROFILE}/appointments", json={**payload, "terms_version": 2}).status_code == 201
+    with closing(booking.connect(center_app.config["DATABASE"])) as db:
+        assert tuple(db.execute("SELECT terms_text, terms_version FROM appointments WHERE id = 2").fetchone()) == (terms, 2)
+
+
+@pytest.mark.parametrize("text", [None, "", " \n ", "x" * 10001, "bad\x00text", "\ud800"])
+def test_invalid_terms_do_not_change_settings(center_app, text):
+    admin = center_client(center_app, "admin")
+    before = admin.get(SETTINGS).json
+    response = admin.put(SETTINGS, json={**before, "terms_text": text})
+    assert (response.status_code, response.json) == (400, {"error": "invalid_terms"})
+    assert admin.get(SETTINGS).json == before
+
+
+def test_terms_migrate_legacy_database_without_fabricating_consent(center_app):
+    client = center_client(center_app, "admin")
+    assert client.post(f"{PROFILE}/appointments", json=BOOKING).status_code == 201
+    agenda = client.get("/api/agenda").json
+    with closing(booking.connect(center_app.config["DATABASE"])) as db, db:
+        accounts = [tuple(row) for row in db.execute("SELECT * FROM accounts")]
+        for column in ("terms_text", "terms_version", "terms_accepted_at"):
+            db.execute(f"ALTER TABLE appointments DROP COLUMN {column}")
+        for column in ("terms_text", "terms_version"):
+            db.execute(f"ALTER TABLE center_settings DROP COLUMN {column}")
+    for _ in range(2):
+        restarted = create_app(center_app.config)
+        assert restarted.config["BOOKING_READY"]
+        assert center_client(restarted, "admin").get("/api/agenda").json == agenda
+    with closing(booking.connect(center_app.config["DATABASE"])) as db:
+        assert tuple(db.execute("SELECT terms_text, terms_version, terms_accepted_at FROM appointments").fetchone()) == (None, None, None)
+        assert [tuple(row) for row in db.execute("SELECT * FROM accounts")] == accounts
+        assert db.execute("SELECT name FROM center_settings").fetchone()[0] == "Centro Bienestar"
+
+
+def test_boundary_terms_ignore_forged_snapshot_and_survive_cancel(center_app):
+    from datetime import datetime, timezone
+
+    admin = center_client(center_app, "admin")
+    settings = admin.get(SETTINGS).json
+    prefix, suffix = ' \t<script>"&</script>\r\n', "\n "
+    text = prefix + "á" * (10000 - len(prefix) - len(suffix)) + suffix
+    saved = admin.put(SETTINGS, json={**settings, "terms_text": text})
+    assert saved.status_code == 200
+    assert saved.json["terms_text"] == text
+    version = saved.json["terms_version"]
+    before = datetime.now(timezone.utc)
+    booked = center_app.test_client().post(f"{PROFILE}/appointments", json={
+        **BOOKING, "terms_version": version, "terms_text": "forged", "terms_accepted_at": "1900-01-01",
+    })
+    assert booked.status_code == 201
+
+    def snapshot():
+        with closing(booking.connect(center_app.config["DATABASE"])) as db:
+            return tuple(db.execute(
+                """SELECT terms_text, terms_version, terms_accepted_at FROM appointments WHERE id = ?""",
+                (booked.json["id"],),
+            ).fetchone())
+
+    accepted = snapshot()
+    assert accepted[:2] == (text, version)
+    assert before <= datetime.fromisoformat(accepted[2]) <= datetime.now(timezone.utc)
+    assert admin.post(f"/api/appointments/{booked.json['id']}/cancel", json={}).status_code == 200
+    assert snapshot() == accepted
 
 
 @pytest.fixture
@@ -75,9 +193,9 @@ def test_center_settings_read_and_write_permissions(center_app, role, read_statu
     assert response.status_code == read_status
     assert client.head(SETTINGS).status_code == read_status
     if read_status == 200:
-        assert response.json == {key: baseline[key] for key in ("name", "description", "opens_at", "closes_at")}
+        assert response.json == {key: baseline[key] for key in ("name", "description", "opens_at", "closes_at", "terms_text", "terms_version")}
         assert response.cache_control.no_store
-    assert client.put(SETTINGS, json=UPDATED_CENTER).status_code == write_status
+    assert client.put(SETTINGS, json={**UPDATED_CENTER, "terms_text": "Unauthorized terms"}).status_code == write_status
     assert client.get(PROFILE).json == baseline
     assert center_app.config["DATABASE"].read_bytes() == snapshot
 
@@ -108,6 +226,7 @@ def test_center_settings_persist_and_change_only_new_bookings(center_app):
     assert initial.json == {
         "name": "Centro Bienestar", "description": "Reserva un servicio con nuestros profesionales de bienestar.",
         "opens_at": "09:00", "closes_at": "18:00",
+        "terms_text": booking.DEFAULT_TERMS, "terms_version": 1,
     }
     assert BOOKING["starts_at"] in available(public)
     previous = public.post(f"{PROFILE}/appointments", json=BOOKING)
@@ -116,8 +235,8 @@ def test_center_settings_persist_and_change_only_new_bookings(center_app):
 
     saved = admin.put(SETTINGS, json=UPDATED_CENTER)
     assert saved.status_code == 200
-    assert saved.json == UPDATED_CENTER
-    assert admin.get(SETTINGS).json == UPDATED_CENTER
+    assert saved.json == {**UPDATED_CENTER, "terms_text": booking.DEFAULT_TERMS, "terms_version": 1}
+    assert admin.get(SETTINGS).json == saved.json
     assert admin.get("/api/agenda").json == before
 
     restarted = create_app(center_app.config).test_client()
@@ -386,7 +505,8 @@ def test_booking_preserves_selection_error_precedence_at_closing(app):
     assert (response.status_code, response.json) == (400, {"error": "invalid_selection"})
 
 
-def test_booking_waits_for_committed_center_schedule(center_app, monkeypatch):
+@pytest.mark.parametrize("change", ["schedule", "terms"])
+def test_booking_waits_for_committed_center_settings(center_app, monkeypatch, change):
     assert BOOKING["starts_at"] in available(center_app.test_client())
     begin_attempted = Event()
     real_connect = booking.connect
@@ -399,7 +519,10 @@ def test_booking_waits_for_committed_center_schedule(center_app, monkeypatch):
     with ThreadPoolExecutor(max_workers=1) as pool:
         with closing(real_connect(center_app.config["DATABASE"])) as writer:
             writer.execute("BEGIN IMMEDIATE")
-            writer.execute("UPDATE center_settings SET opens_at = '12:07', closes_at = '13:07' WHERE id = 1")
+            if change == "schedule":
+                writer.execute("UPDATE center_settings SET opens_at = '12:07', closes_at = '13:07' WHERE id = 1")
+            else:
+                writer.execute("UPDATE center_settings SET terms_text = 'Updated while waiting', terms_version = 2 WHERE id = 1")
             monkeypatch.setattr(booking, "connect", traced_connect)
             pending = pool.submit(center_app.test_client().post, f"{PROFILE}/appointments", json=BOOKING)
             assert begin_attempted.wait(3)
@@ -407,7 +530,12 @@ def test_booking_waits_for_committed_center_schedule(center_app, monkeypatch):
             writer.commit()
             response = pending.result(timeout=5)
 
-    assert (response.status_code, response.json) == (400, {"error": "invalid_slot"})
+    if change == "schedule":
+        assert (response.status_code, response.json) == (400, {"error": "invalid_slot"})
+    else:
+        assert (response.status_code, response.json) == (409, {
+            "error": "terms_changed", "terms_text": "Updated while waiting", "terms_version": 2,
+        })
     with closing(real_connect(center_app.config["DATABASE"])) as db:
         assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
 

@@ -6,6 +6,7 @@ import { BookingSchedule } from './BookingSchedule'
 import { BookingContact } from './BookingContact'
 import { BookingSummary } from './BookingSummary'
 import { BookingDetails } from './BookingDetails'
+import { BookingTerms } from './BookingTerms'
 
 type Service = Profile['services'][number]
 type Confirmation = {
@@ -33,6 +34,8 @@ export function BookingForm({ profile, onComplete }: { profile: Profile; onCompl
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [terms, setTerms] = useState({ text: profile.terms_text, version: profile.terms_version })
+  const [termsAccepted, setTermsAccepted] = useState(false)
   const selectedService = profile.services.find(item => item.id === Number(service))
   const displayedPrice = (item: Service) => updatedPrices[item.id] ?? item.price_clp
 
@@ -67,7 +70,7 @@ export function BookingForm({ profile, onComplete }: { profile: Profile; onCompl
 
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving || !selectedService || !slots?.includes(start)) return
+    if (saving || !selectedService || !slots?.includes(start) || !termsAccepted) return
     setSaving(true)
     setMessage('')
     try {
@@ -77,11 +80,19 @@ export function BookingForm({ profile, onComplete }: { profile: Profile; onCompl
         body: JSON.stringify({
           service_id: selectedService.id, professional_id: Number(professional), starts_at: start,
           expected_price_clp: displayedPrice(selectedService), ...contact,
+          terms_accepted: termsAccepted, terms_version: terms.version,
         }),
       })
       const problem = response.status === 400 || response.status === 409 || response.status === 503
         ? await response.json().catch(() => null) : null
-      if (problem?.error === 'price_changed') {
+      if (problem?.error === 'terms_changed') {
+        setTerms({ text: problem.terms_text, version: problem.terms_version })
+        setTermsAccepted(false)
+        setMessage('Los términos y condiciones cambiaron. Lee el texto actualizado y acéptalo de nuevo para confirmar; tus selecciones y datos se conservan.')
+      } else if (problem?.error === 'terms_acceptance_required') {
+        setTermsAccepted(false)
+        setMessage('Debes leer y aceptar los términos y condiciones del centro para confirmar.')
+      } else if (problem?.error === 'price_changed') {
         setUpdatedPrices(previous => ({ ...previous, [selectedService.id]: problem.price_clp }))
         setMessage(`El precio cambió a ${clp.format(problem.price_clp)}. Revisa el nuevo precio y confirma de nuevo si estás de acuerdo.`)
       } else if (response.status === 409 || problem?.error === 'invalid_slot') {
@@ -146,12 +157,13 @@ export function BookingForm({ profile, onComplete }: { profile: Profile; onCompl
         {message && <p role="alert" className="booking-message">{message}</p>}
         <BookingContact enabled={Boolean(start)} contact={contact}
           onChange={(field, value) => setContact({ ...contact, [field]: value })} />
+        {start && <BookingTerms text={terms.text} accepted={termsAccepted} onChange={setTermsAccepted} />}
       </fieldset>
       <BookingSummary service={selectedService}
         professional={profile.professionals.find(item => item.id === Number(professional))}
         day={day} start={start} price={selectedService ? displayedPrice(selectedService) : undefined} />
       {start && <div className="booking-submit">
-        <button type="submit" className="public-button" disabled={saving}>{saving ? 'Confirmando…' : 'Confirmar cita'}</button>
+        <button type="submit" className="public-button" disabled={saving || !termsAccepted}>{saving ? 'Confirmando…' : 'Confirmar cita'}</button>
       </div>}
     </form>
   )

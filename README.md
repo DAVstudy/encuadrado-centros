@@ -90,7 +90,7 @@ Entra desde **Acceso Profesionales** (`/iniciar-sesion`). El panel muestra el ro
 | Reagendar o cancelar una hora | Parcial | Administrador cancela cualquier cita; miembro, solo las propias. La cancelación conserva el historial y libera el bloque. No hay reagendamiento. |
 | Crear un agendamiento desde la plataforma | No implementado | Las citas se crean únicamente desde el flujo público. |
 | Calendario | No implementado | La agenda interna utiliza una tabla, no un calendario. |
-| Términos y condiciones | No implementado | No se exige aceptación de términos ni existe un editor de estos. |
+| Términos y condiciones | Implementado | Texto del centro editable por administrador; lectura del limitado y aceptación obligatoria al reservar, con versión y copia por cita. |
 
 ### Bonus
 
@@ -123,6 +123,7 @@ Ejecuta los comandos desde la raíz, después de instalar las dependencias; no r
 - El horario es igual todos los días y no cruza la medianoche. Los inicios se ofrecen cada 15 minutos; la duración del servicio debe caber completa. El horario inicial es de 09:00 a 18:00.
 - El RUT declarado se valida y se transforma en un identificador con clave del servidor para impedir citas simultáneas del mismo paciente, incluso con profesionales distintos. **No se verifica la identidad ni se guarda el RUT en texto plano.**
 - Cambiar el horario o editar/retirar servicios no modifica las citas confirmadas. Renombrar el centro tampoco cambia su URL pública.
+- El administrador edita los TyC del centro en **Configuración** y el paciente debe aceptarlos al reservar. Cada cita conserva las condiciones aceptadas; los cambios posteriores no las modifican.
 - No se envían recordatorios ni notificaciones y el paciente no puede cancelar desde el perfil público. Los nombres y las imágenes del centro y del equipo son ficticios; las imágenes fueron generadas con IA.
 
 ## Arquitectura y modelo de datos
@@ -133,11 +134,11 @@ La configuración representa un único centro. Cada cuenta está asociada a un p
 
 ## Pruebas
 
-Las pruebas automatizadas usan bases temporales y cubren reservas, solapamientos de profesional y paciente, reconfirmación de precios, permisos, cancelación, persistencia e inicio rápido. Las de frontend verifican el renderizado de componentes; **no sustituyen un recorrido interactivo en navegador**.
+Las pruebas automatizadas usan bases temporales y cubren reservas, solapamientos de profesional y paciente, reconfirmación de precios, permisos, cancelación, persistencia, aceptación/versionado de TyC, migración e inicio rápido. Las de frontend verifican renderizado y manejadores del formulario con un planificador de hooks de prueba; **no sustituyen un recorrido interactivo en navegador**.
 
 Para una revisión manual breve:
 
-1. Reserva en `/agendar` por servicio y luego por profesional, con datos ficticios y un RUT con dígito verificador válido. Selecciona una fecha del próximo mes y comprueba la confirmación.
+1. Reserva en `/agendar` por servicio y luego por profesional, con datos ficticios y un RUT con dígito verificador válido. Selecciona una fecha del próximo mes, lee y acepta los TyC y comprueba la confirmación.
 2. Reserva con Mateo Reyes y entra como miembro: debe ver y poder cancelar esa cita, pero no las de otros profesionales.
 3. Cambia al limitado: debe consultar todas las citas, servicios y configuración sin modificar nada. Como administrador, verifica edición del centro y gestión del catálogo.
 4. Cancela una cita y comprueba que el bloque vuelve a ofrecerse; detén y reinicia la demo para verificar que conserva los cambios.

@@ -9,6 +9,7 @@ const settingsErrors: Record<string, string> = {
   invalid_name: 'Ingresa el nombre del centro.',
   invalid_description: 'La descripción admite hasta 400 caracteres.',
   invalid_schedule: 'La hora de apertura debe ser anterior a la de cierre.',
+  invalid_terms: 'Ingresa los términos y condiciones (hasta 10000 caracteres).',
 }
 
 function post(path: string, data: object) {
@@ -43,7 +44,7 @@ export function Login() {
   return <LoginForm pending={pending} error={error} onSubmit={submit} />
 }
 
-function CenterEditor({ readOnly = false }: { readOnly?: boolean }) {
+export function CenterEditor({ readOnly = false }: { readOnly?: boolean }) {
   const [settings, setSettings] = useState<CenterSettings | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -61,7 +62,7 @@ function CenterEditor({ readOnly = false }: { readOnly?: boolean }) {
     return () => controller.abort()
   }, [])
 
-  function update(field: keyof CenterSettings, value: string) {
+  function update(field: Exclude<keyof CenterSettings, 'terms_version'>, value: string) {
     setSettings(previous => previous && { ...previous, [field]: value })
     setSaved(false)
     setError('')
@@ -109,11 +110,15 @@ function CenterEditor({ readOnly = false }: { readOnly?: boolean }) {
           onChange={event => update('opens_at', event.target.value)} /></label></p>
         <p><label>Cierre <input type="time" required value={settings.closes_at}
           onChange={event => update('closes_at', event.target.value)} /></label></p>
+        <p><label>Términos y condiciones del centro (hasta 10000 caracteres)
+          <textarea required maxLength={10000} rows={14} value={settings.terms_text}
+            onChange={event => update('terms_text', event.target.value)} /></label></p>
+        <p>Versión vigente: {settings.terms_version}. Guardar un texto distinto requiere una nueva aceptación en las próximas reservas; las citas anteriores conservan sus condiciones.</p>
         <button type="submit">{saving ? 'Guardando…' : 'Guardar cambios'}</button>
       </fieldset>
     </form> : !error && <p role="status">Cargando el perfil del centro…</p>}
     {error && <p role="alert">{error}</p>}
-    {saved && <p role="status">Cambios guardados. El nuevo horario se aplica a las nuevas reservas.</p>}
+    {saved && <p role="status">Cambios guardados. El horario y los términos vigentes se aplican a las nuevas reservas.</p>}
   </section>
 }
 

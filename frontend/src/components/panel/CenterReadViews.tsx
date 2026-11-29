@@ -9,6 +9,8 @@ export function CenterSettingsReadView({ settings }: { settings: CenterSettings 
       <dt>Descripción</dt><dd>{settings.description || 'Sin descripción.'}</dd>
       <dt>Apertura</dt><dd>{settings.opens_at}</dd>
       <dt>Cierre</dt><dd>{settings.closes_at}</dd>
+      <dt>Términos y condiciones (versión {settings.terms_version})</dt>
+      <dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{settings.terms_text}</dd>
     </dl>
   </section>
 }

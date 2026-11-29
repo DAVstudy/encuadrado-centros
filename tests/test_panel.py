@@ -98,7 +98,7 @@ def test_catalog_lifecycle_preserves_confirmed_appointments(config):
     payload = {"service_id": service_id, "professional_id": 1, "starts_at": "2026-06-01T09:00",
                "expected_price_clp": 0,
                "patient_name": "Paciente", "patient_email": "paciente@example.test", "patient_phone": "555-0100",
-               "patient_rut": "12.345.678-5"}
+               "patient_rut": "12.345.678-5", "terms_accepted": True, "terms_version": 1}
     confirmation = public.post(f"{PUBLIC}/appointments", json=payload)
     snapshot = ("2026-06-01T09:00", "2026-06-01T09:45", SERVICE["name"], 0)
     assert confirmation.status_code == 201
@@ -174,6 +174,7 @@ def reserve(client, professional_id, minute):
         "starts_at": f"2026-06-01T{minute}", "patient_name": f"Paciente {professional_id}",
         "patient_email": f"paciente{professional_id}@example.test", "patient_phone": "555-0100",
         "patient_rut": {1: "1-9", 2: "2-7", 3: "3-5"}[professional_id],
+        "terms_accepted": True, "terms_version": 1,
     }
     response = client.post(f"/api/public/{booking.SLUG}/appointments", json=payload)
     assert response.status_code == 201
@@ -380,6 +381,7 @@ def test_cancelled_appointment_releases_the_slot_for_new_bookings(config):
         "service_id": 1, "professional_id": 1, "starts_at": "2026-06-01T09:00", "expected_price_clp": 25000,
         "patient_name": "Otro Paciente", "patient_email": "otro@example.test", "patient_phone": "555-0101",
         "patient_rut": "6-K",
+        "terms_accepted": True, "terms_version": 1,
     })
     assert rebooked.status_code == 201
 

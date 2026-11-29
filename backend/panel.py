@@ -210,13 +210,20 @@ def edit_center():
         return {"error": "invalid_name"}, 400
     if not valid_text(description) or len(description) > 400:
         return {"error": "invalid_description"}, 400
+    terms = data.get("terms_text")
+    if "terms_text" in data and (not valid_text(terms) or not terms.strip() or len(terms) > 10000):
+        return {"error": "invalid_terms"}, 400
     opens_at, closes_at = data.get("opens_at"), data.get("closes_at")
     if not all(isinstance(value, str) and DAILY_TIME.fullmatch(value) for value in (opens_at, closes_at)) or opens_at >= closes_at:
         return {"error": "invalid_schedule"}, 400
 
     with database() as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""UPDATE center_settings SET name = ?, description = ?, opens_at = ?, closes_at = ?
                       WHERE id = 1""", (name.strip(), description, opens_at, closes_at))
+        if "terms_text" in data:
+            db.execute("""UPDATE center_settings SET terms_text = ?, terms_version = terms_version + 1
+                          WHERE id = 1 AND terms_text != ?""", (terms, terms))
         return center_settings(db)
 
 

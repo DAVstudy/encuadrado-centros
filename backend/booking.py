@@ -2,7 +2,7 @@ import hmac
 import re
 import sqlite3
 from contextlib import closing
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from flask import Blueprint, current_app, request
@@ -11,6 +11,35 @@ from flask import Blueprint, current_app, request
 SLUG = "centro-bienestar"
 STEP = timedelta(minutes=15)
 api = Blueprint("booking", __name__, url_prefix=f"/api/public/{SLUG}")
+
+# Initial center policy adapted from the owner's template; administrators can edit it.
+DEFAULT_TERMS = """Términos y condiciones de reserva — Centro Bienestar
+
+1. Agendamiento
+Tu hora quedará reservada una vez completado el formulario y recibida la confirmación de la cita. El valor corresponde al servicio seleccionado y se informa antes de confirmar. El pago de la consulta se gestiona directamente con el centro al momento de la atención.
+
+2. Cambios, cancelaciones y puntualidad
+Si necesitas solicitar un cambio o cancelar tu hora, avísanos con al menos 24 horas de anticipación a través de contacto@bienestar.example.test. Toda solicitud debe ser coordinada con el equipo del centro y está sujeta a disponibilidad. Te pedimos llegar puntualmente para aprovechar el tiempo de tu atención.
+
+3. Protección de datos personales
+Centro Bienestar es responsable de los datos personales solicitados al reservar. Tu nombre, RUT, correo electrónico y teléfono se utilizan para gestionar tu cita, evitar reservas superpuestas y contactarte en relación con tu atención. No incluyas antecedentes de salud en el formulario de reserva.
+
+Para consultas sobre el uso de tus datos o solicitudes de acceso, rectificación o eliminación, puedes escribir a contacto@bienestar.example.test.
+
+Al confirmar tu reserva, declaras haber leído y aceptado estas condiciones."""
+
+
+def upgrade_terms(db):
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(center_settings)")}
+    if "terms_text" not in columns:
+        db.execute("ALTER TABLE center_settings ADD COLUMN terms_text TEXT NOT NULL DEFAULT ''")
+        db.execute("UPDATE center_settings SET terms_text = ? WHERE id = 1", (DEFAULT_TERMS,))
+    if "terms_version" not in columns:
+        db.execute("ALTER TABLE center_settings ADD COLUMN terms_version INTEGER NOT NULL DEFAULT 1")
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(appointments)")}
+    for name, kind in (("terms_text", "TEXT"), ("terms_version", "INTEGER"), ("terms_accepted_at", "TEXT")):
+        if name not in columns:
+            db.execute(f"ALTER TABLE appointments ADD COLUMN {name} {kind}")
 
 # Normalize legacy demo labels once, before administrators can customize the catalog.
 LEGACY_DEMO_SERVICE_NAMES = {
@@ -62,7 +91,7 @@ def initialize(path):
                 description TEXT NOT NULL CHECK (length(description) <= 400),
                 opens_at TEXT NOT NULL, closes_at TEXT NOT NULL CHECK (closes_at > opens_at)
             );
-            INSERT INTO center_settings VALUES
+            INSERT INTO center_settings (id, name, description, opens_at, closes_at) VALUES
                 (1, 'Centro Bienestar', 'Reserva un servicio con nuestros profesionales de bienestar.', '09:00', '18:00')
                 ON CONFLICT(id) DO NOTHING;
             CREATE TABLE IF NOT EXISTS professionals (
@@ -96,6 +125,7 @@ def initialize(path):
         with db:
             upgrade_service_names(db)
             upgrade_appointments(db)
+            upgrade_terms(db)
 
 
 def database():
@@ -126,7 +156,8 @@ def timestamp(value):
 
 
 def center_settings(db):
-    return dict(db.execute("SELECT name, description, opens_at, closes_at FROM center_settings WHERE id = 1").fetchone())
+    return dict(db.execute("""SELECT name, description, opens_at, closes_at, terms_text, terms_version
+                              FROM center_settings WHERE id = 1""").fetchone())
 
 
 def slot_bounds(db, day):
@@ -286,13 +317,23 @@ def confirm_appointment():
                 return {"error": "slot_unavailable", "reason": "patient_overlap"}, 409
             if service["price_clp"] != expected_price:
                 return {"error": "price_changed", "price_clp": service["price_clp"]}, 409
+            if data.get("terms_accepted") is not True:
+                return {"error": "terms_acceptance_required"}, 400
+            if not valid_id(data.get("terms_version")):
+                return {"error": "invalid_terms_version"}, 400
+            terms = center_settings(db)
+            if data["terms_version"] != terms["terms_version"]:
+                return {"error": "terms_changed", "terms_text": terms["terms_text"],
+                        "terms_version": terms["terms_version"]}, 409
+            accepted_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
             service_name = service["name"]
             appointment = db.execute(
                 """INSERT INTO appointments (professional_id, service_id, starts_at, ends_at,
-                       service_name, price_clp, patient_name, patient_email, patient_phone, patient_rut_digest)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       service_name, price_clp, patient_name, patient_email, patient_phone, patient_rut_digest,
+                       terms_text, terms_version, terms_accepted_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (professional_id, service_id, starts_at, ends_at, service_name, service["price_clp"],
-                 *contact, patient_rut_digest),
+                 *contact, patient_rut_digest, terms["terms_text"], terms["terms_version"], accepted_at),
             )
             confirmation = {
                 "id": appointment.lastrowid, "starts_at": starts_at, "ends_at": ends_at,
