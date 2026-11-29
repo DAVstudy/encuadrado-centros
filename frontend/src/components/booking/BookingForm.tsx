@@ -1,13 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { publicCenterApi as api, clp } from '../../lib/public-center'
-import type { BookingProfile as Profile } from './types'
+import type { BookingEntry, BookingProfile as Profile } from './types'
+import { BookingSelection } from './BookingSelection'
+import { BookingSchedule } from './BookingSchedule'
+import { BookingContact } from './BookingContact'
+import { BookingSummary } from './BookingSummary'
 
 type Service = Profile['services'][number]
 type Confirmation = {
   id: number; starts_at: string; ends_at: string; service_name: string
   professional_name: string; price_clp: number
 }
-type BookingEntry = 'service' | 'professional'
 
 export function BookingForm({ profile }: { profile: Profile }) {
   const [entry, setEntry] = useState<BookingEntry>('service')
@@ -101,7 +104,7 @@ export function BookingForm({ profile }: { profile: Profile }) {
   }
 
   if (confirmation) return (
-    <section role="status">
+    <section role="status" className="booking-confirmation">
       <h2>Cita confirmada</h2>
       <p>Reserva n.º {confirmation.id}: {confirmation.service_name} con {confirmation.professional_name}</p>
       <p>{confirmation.starts_at.slice(0, 10).split('-').reverse().join('/')}, {confirmation.starts_at.slice(11)}–{confirmation.ends_at.slice(11)}</p>
@@ -111,75 +114,42 @@ export function BookingForm({ profile }: { profile: Profile }) {
 
   if (!profile.services.length) return <p>No hay servicios disponibles para reservar.</p>
 
-  const serviceField = (
-    <p><label>Servicio{' '}
-      <select required value={service} onChange={event => {
-        setService(event.target.value)
-        if (entry === 'service') setProfessional('')
-        setDay('')
-        resetSlot()
-      }}>
-        <option value="">Elige un servicio</option>
-        {profile.services.map(item => <option key={item.id} value={item.id}>
-          {item.name} · {item.duration_minutes} min · {clp.format(displayedPrice(item))}
-        </option>)}
-      </select>
-    </label></p>
-  )
-  const professionalField = (
-    <p><label>Profesional{' '}
-      <select required value={professional} onChange={event => {
-        setProfessional(event.target.value)
-        if (entry === 'professional') setService('')
-        setDay('')
-        resetSlot()
-      }}>
-        <option value="">Elige un profesional</option>
-        {profile.professionals.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-    </label></p>
-  )
+  function changeService(id: string) {
+    setService(id)
+    if (entry === 'service') setProfessional('')
+    setDay('')
+    resetSlot()
+  }
+
+  function changeProfessional(id: string) {
+    setProfessional(id)
+    if (entry === 'professional') setService('')
+    setDay('')
+    resetSlot()
+  }
 
   return (
-    <form onSubmit={confirm}>
-      <fieldset disabled={saving}>
-        <legend>Reservar una cita</legend>
-        <fieldset>
-          <legend>Deseas reservar por:</legend>
-          <label><input type="radio" name="booking-entry" checked={entry === 'service'}
-            onChange={() => changeEntry('service')} /> Por servicio</label>{' '}
-          <label><input type="radio" name="booking-entry" checked={entry === 'professional'}
-            onChange={() => changeEntry('professional')} /> Por profesional</label>
-        </fieldset>
-        {entry === 'professional' ? <>{professionalField}{professional && serviceField}</>
-          : <>{serviceField}{service && professionalField}</>}
-        {service && professional && <p><label>Fecha{' '}
-          <input type="date" required min={profile.first_date} max={profile.last_date} value={day}
-            onChange={event => { setDay(event.target.value); resetSlot() }} />
-        </label></p>}
-        {day && (availabilityError ? <p role="alert">No se pudieron cargar los horarios disponibles.{' '}
-          <button type="button" onClick={() => { resetSlot(); setRefresh(value => value + 1) }}>Reintentar</button>
-        </p> : slots === null ? <p role="status">Cargando horarios…</p> : !slots.length
-          ? <p role="status">No hay horarios disponibles para este día.</p>
-          : <p><label>Hora{' '}
-              <select required value={start} onChange={event => { setStart(event.target.value); setMessage('') }}>
-                <option value="">Elige una hora</option>
-                {slots.map(slot => <option key={slot} value={slot}>{slot.slice(11)}</option>)}
-              </select>
-            </label></p>)}
-        {message && <p role="alert">{message}</p>}
-        {start && <>
-          <p><label>RUT <input required maxLength={32} placeholder="12.345.678-5" value={contact.patient_rut}
-            onChange={event => setContact({ ...contact, patient_rut: event.target.value })} /></label></p>
-          <p><label>Nombre <input autoComplete="name" required maxLength={120} value={contact.patient_name}
-            onChange={event => setContact({ ...contact, patient_name: event.target.value })} /></label></p>
-          <p><label>Correo electrónico <input type="email" autoComplete="email" required maxLength={254} value={contact.patient_email}
-            onChange={event => setContact({ ...contact, patient_email: event.target.value })} /></label></p>
-          <p><label>Teléfono <input type="tel" autoComplete="tel" required maxLength={40} value={contact.patient_phone}
-            onChange={event => setContact({ ...contact, patient_phone: event.target.value })} /></label></p>
-          <button type="submit">{saving ? 'Confirmando…' : 'Confirmar cita'}</button>
-        </>}
+    <form className="booking-form" onSubmit={confirm} aria-busy={saving}>
+      <fieldset className="booking-flow" disabled={saving}>
+        <legend className="booking-form-label">Reservar una cita</legend>
+        <BookingSelection entry={entry} service={service} professional={professional}
+          services={profile.services} professionals={profile.professionals} priceFor={displayedPrice}
+          onEntryChange={changeEntry} onServiceChange={changeService} onProfessionalChange={changeProfessional} />
+        <BookingSchedule ready={Boolean(service && professional)} day={day} firstDate={profile.first_date}
+          lastDate={profile.last_date} start={start} slots={slots} availabilityError={availabilityError}
+          onDayChange={value => { setDay(value); resetSlot() }}
+          onSlotChange={value => { setStart(value); setMessage('') }}
+          onRetry={() => { resetSlot(); setRefresh(value => value + 1) }} />
+        {message && <p role="alert" className="booking-message">{message}</p>}
+        <BookingContact enabled={Boolean(start)} contact={contact}
+          onChange={(field, value) => setContact({ ...contact, [field]: value })} />
       </fieldset>
+      <BookingSummary service={selectedService}
+        professional={profile.professionals.find(item => item.id === Number(professional))}
+        day={day} start={start} price={selectedService ? displayedPrice(selectedService) : undefined} />
+      {start && <div className="booking-submit">
+        <button type="submit" className="public-button" disabled={saving}>{saving ? 'Confirmando…' : 'Confirmar cita'}</button>
+      </div>}
     </form>
   )
 }
