@@ -31,7 +31,10 @@ export function BookingSchedule(props: Props) {
               </label>)}
             </div>
             {props.slots.length > 15 && <details className="booking-more-slots">
-              <summary>Ver {props.slots.length - 15} horarios más</summary>
+              <summary>
+                <span className="booking-more-label">Ver más horarios</span>
+                <span className="booking-less-label">Ver menos</span>
+              </summary>
               <div className="booking-slot-grid">
                 {props.slots.slice(15).map(slot => <label className="booking-slot" key={slot}>
                   <input type="radio" name="booking-time" required value={slot} checked={props.start === slot}

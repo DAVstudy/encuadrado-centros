@@ -5,7 +5,7 @@ import { BookingSelection } from './BookingSelection'
 import { BookingSchedule } from './BookingSchedule'
 import { BookingContact } from './BookingContact'
 import { BookingSummary } from './BookingSummary'
-import { bookingPath } from '../../lib/public-center'
+import { BookingDetails } from './BookingDetails'
 
 type Service = Profile['services'][number]
 type Confirmation = {
@@ -158,13 +158,15 @@ export function BookingForm({ profile, onComplete }: { profile: Profile; onCompl
 }
 
 export function BookingReceipt({ confirmation }: { confirmation: Confirmation }) {
+  // Appointments stay within one local day; avoid browser-timezone conversions.
+  const clockMinutes = (value: string) => Number(value.slice(11, 13)) * 60 + Number(value.slice(14, 16))
   return (
-    <section role="status" className="booking-confirmation">
-      <h2>Cita confirmada</h2>
-      <p>Reserva n.º {confirmation.id}: {confirmation.service_name} con {confirmation.professional_name}</p>
-      <p>{confirmation.starts_at.slice(0, 10).split('-').reverse().join('/')}, {confirmation.starts_at.slice(11)}–{confirmation.ends_at.slice(11)}</p>
-      <p>{clp.format(confirmation.price_clp)}</p>
-      <a className="public-button" href={bookingPath}>Agendar otra cita</a>
+    <section role="status" className="booking-confirmation" aria-label="Detalles de la cita confirmada">
+      <h2>Detalles de tu cita</h2>
+      <BookingDetails reservationId={confirmation.id} serviceName={confirmation.service_name}
+        professionalName={confirmation.professional_name} day={confirmation.starts_at.slice(0, 10)}
+        start={confirmation.starts_at} end={confirmation.ends_at} price={confirmation.price_clp}
+        durationMinutes={clockMinutes(confirmation.ends_at) - clockMinutes(confirmation.starts_at)} />
     </section>
   )
 }

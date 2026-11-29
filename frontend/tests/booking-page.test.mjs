@@ -54,16 +54,21 @@ test('booking page has distinct completion copy and an in-progress calendar anch
   assert.ok(!complete.includes('Agenda tu próxima cita'))
 })
 
-test('completed booking receipt provides an ordinary new-booking navigation', () => {
+test('confirmed receipt contains only structured details using the server interval and price', () => {
   const receipt = renderComponent('BookingReceipt', {
     confirmation: {
       id: 42, starts_at: '2040-02-01T09:30', ends_at: '2040-02-01T10:00',
       service_name: 'Sesión Psicológica', professional_name: 'Elena Vidal', price_clp: 25000,
     },
   }, 'BookingForm')
-  assert.ok(receipt.includes('Cita confirmada'))
-  assert.ok(receipt.includes('href="/agendar"'))
-  assert.ok(receipt.includes('Agendar otra cita'))
+  for (const value of ['Detalles de tu cita', 'Servicio', 'Profesional', 'Fecha', 'Hora', 'Duración', 'Precio',
+    'Sesión Psicológica', 'Elena Vidal', '01/02/2040', '09:30–10:00', '30 min', '$25.000', '42']) {
+    assert.ok(receipt.includes(value), `Missing receipt detail: ${value}`)
+  }
+  assert.ok(receipt.includes('<dl'))
+  assert.ok(!receipt.includes('Cita confirmada'))
+  assert.ok(!receipt.includes('Agendar otra cita'))
+  assert.ok(!receipt.includes('href="/agendar"'))
 })
 
 test('booking loading and failure states do not mount a blank or invented reservation form', () => {
