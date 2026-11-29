@@ -57,6 +57,7 @@
 .public-booking-page .booking-mode label:has(input:checked) { background: #fff1e7; border-color: var(--public-primary); }
 .public-booking-page .booking-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .public-booking-page .booking-fields > :only-child { grid-column: 1 / -1; }
+.public-booking-page .booking-mode-question { margin: 0 0 .75rem; font-weight: 600; }
 .public-booking-page .booking-field { display: grid; gap: .4rem; min-width: 0; }
 .public-booking-page .booking-field label { font-weight: 600; font-size: .95rem; }
 .public-booking-page .booking-field :where(input, select) {
@@ -69,8 +70,43 @@
   border: 1px solid var(--public-border);
   border-radius: .6rem;
 }
+.public-booking-page .booking-field select {
+  cursor: pointer;
+  font: inherit;
+  padding-inline: .8rem 2.25rem;
+}
+.public-booking-page .booking-field option { color: var(--public-ink); background: white; }
+@supports (appearance: base-select) {
+  .public-booking-page .booking-field select,
+  .public-booking-page .booking-field select::picker(select) {
+    appearance: base-select;
+  }
+  .public-booking-page .booking-field select::picker(select) {
+    padding: .3rem;
+    border: 1px solid var(--public-border);
+    border-radius: .6rem;
+    background: white;
+    box-shadow: 0 .5rem 1.25rem #54230d24;
+  }
+  .public-booking-page .booking-field option {
+    padding: .65rem .75rem;
+    border-radius: .35rem;
+  }
+  .public-booking-page .booking-field option:checked { color: white; background: var(--public-primary); }
+}
 .public-booking-page .booking-times { border: 0; margin: 1rem 0 0; padding: 0; }
 .public-booking-page .booking-times legend { padding: 0 0 .6rem; font-weight: 600; }
+.public-booking-page .booking-more-slots { margin-top: .85rem; }
+.public-booking-page .booking-more-slots summary {
+  width: fit-content;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--public-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.public-booking-page .booking-more-slots .booking-slot-grid { margin-top: .5rem; }
 .public-booking-page .booking-slot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .5rem; }
 .public-booking-page .booking-slot {
   position: relative;
@@ -110,6 +146,10 @@
 .public-booking-page button:disabled { cursor: wait; opacity: .65; }
 .public-booking-page .booking-confirmation { padding: 1.5rem; border: 1px solid var(--public-primary); border-radius: 1rem; background: white; }
 .public-booking-page .booking-confirmation h2 { font-size: 1.6rem; }
+.public-booking-page .booking-confirmation .public-button { display: inline-flex; margin-top: .5rem; text-decoration: none; }
+.public-booking-page { min-height: 100vh; display: flex; flex-direction: column; }
+.public-booking-page > main { flex: 1; }
+.public-booking-page .public-booking-heading > .public-button { display: inline-flex; margin-top: .5rem; text-decoration: none; }
 
 @media (max-width: 900px) {
   .public-booking-page .booking-form { grid-template-columns: minmax(0, 1fr); }

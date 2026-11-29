@@ -38,6 +38,16 @@ test('professional-first selection keeps field order and uses the shared display
   assert.ok((html.match(/<input[^>]*value="professional"[^>]*>/)?.[0] ?? '').includes('checked'))
 })
 
+test('entry mode presents an explicit question before the choices', () => {
+  const html = render('BookingSelection', {
+    entry: 'service', service: '', professional: '', services: profile.services,
+    professionals: profile.professionals, priceFor: item => item.price_clp,
+    onEntryChange: noop, onServiceChange: noop, onProfessionalChange: noop,
+  })
+  assert.ok(html.includes('¿Cómo quieres comenzar tu reserva?'))
+  assert.ok(html.indexOf('¿Cómo quieres comenzar tu reserva?') < html.indexOf('Por servicio'))
+})
+
 const schedule = {
   ready: true, day: '2040-02-01', firstDate: profile.first_date, lastDate: profile.last_date,
   start: '', slots: null, availabilityError: false,
@@ -55,6 +65,25 @@ test('schedule uses server date bounds and only the available slots supplied by 
   assert.ok(!html.includes('11:00'))
   assert.equal((html.match(/name="booking-time"/g) ?? []).length, 2)
   assert.ok((html.match(/<input[^>]*value="2040-02-01T09:30"[^>]*>/)?.[0] ?? '').includes('checked'))
+})
+
+test('schedule shows at most 15 real slots and reveals remaining slots accessibly without losing selection', () => {
+  const slots = Array.from({ length: 17 }, (_, index) => `2040-02-01T${String(9 + Math.floor(index / 4)).padStart(2, '0')}:${String(index % 4 * 15).padStart(2, '0')}`)
+  const html = render('BookingSchedule', { ...schedule, slots, start: slots[16] })
+  const primary = html.split('<details')[0]
+  assert.equal((primary.match(/name="booking-time"/g) ?? []).length, 15)
+  assert.ok(html.includes('<details'))
+  assert.ok(html.includes('Ver 2 horarios más'))
+  assert.ok(html.includes(slots[15].slice(11)))
+  assert.ok((html.match(/name="booking-time"/g) ?? []).length === 17)
+  assert.ok((html.match(/<input[^>]+>/g) ?? []).some(input => input.includes(`value="${slots[16]}"`) && input.includes('checked')))
+})
+
+test('schedule does not add a reveal disclosure when there are at most 15 slots', () => {
+  const slots = Array.from({ length: 15 }, (_, index) => `2040-02-01T${String(9 + Math.floor(index / 4)).padStart(2, '0')}:${String(index % 4 * 15).padStart(2, '0')}`)
+  const html = render('BookingSchedule', { ...schedule, slots })
+  assert.equal((html.match(/name="booking-time"/g) ?? []).length, 15)
+  assert.ok(!html.includes('<details'))
 })
 
 test('schedule distinguishes prerequisites, loading, empty slots and retryable errors', () => {
@@ -98,4 +127,15 @@ test('summary shows the current displayed price including zero, not the stale ca
   const empty = render('BookingSummary', { day: '', start: '' })
   assert.ok(!empty.includes('$0'))
   assert.ok(empty.includes('Sin seleccionar'))
+})
+
+test('completion notification follows successful response parsing and is not sent for rejected JSON', async () => {
+  const { parseConfirmation } = loadComponent(new URL('BookingForm.tsx', booking))
+  const confirmation = { id: 7, starts_at: '2040-02-01T09:00', ends_at: '2040-02-01T09:30' }
+  let notifications = 0
+  const parsed = await parseConfirmation({ json: async () => confirmation }, () => { notifications += 1 })
+  assert.equal(parsed, confirmation)
+  assert.equal(notifications, 1)
+  await assert.rejects(parseConfirmation({ json: async () => { throw new Error('invalid JSON') } }, () => { notifications += 1 }))
+  assert.equal(notifications, 1)
 })

@@ -5,6 +5,7 @@ import { BookingSelection } from './BookingSelection'
 import { BookingSchedule } from './BookingSchedule'
 import { BookingContact } from './BookingContact'
 import { BookingSummary } from './BookingSummary'
+import { bookingPath } from '../../lib/public-center'
 
 type Service = Profile['services'][number]
 type Confirmation = {
@@ -12,7 +13,13 @@ type Confirmation = {
   professional_name: string; price_clp: number
 }
 
-export function BookingForm({ profile }: { profile: Profile }) {
+export async function parseConfirmation(response: Response, onComplete?: () => void): Promise<Confirmation> {
+  const confirmation = await response.json()
+  onComplete?.()
+  return confirmation
+}
+
+export function BookingForm({ profile, onComplete }: { profile: Profile; onComplete?: () => void }) {
   const [entry, setEntry] = useState<BookingEntry>('service')
   const [service, setService] = useState('')
   const [updatedPrices, setUpdatedPrices] = useState<Record<number, number>>({})
@@ -90,7 +97,8 @@ export function BookingForm({ profile }: { profile: Profile }) {
       } else if (problem?.error === 'booking_unavailable') {
         setMessage('El centro no puede recibir reservas ahora. Contacta al centro; no necesitas cambiar tu RUT.')
       } else if (response.ok) {
-        setConfirmation(await response.json())
+        const receipt = await parseConfirmation(response, onComplete)
+        setConfirmation(receipt)
       } else {
         setMessage(response.status === 400
           ? 'Revisa tus datos y el horario elegido antes de volver a intentarlo.'
@@ -104,12 +112,7 @@ export function BookingForm({ profile }: { profile: Profile }) {
   }
 
   if (confirmation) return (
-    <section role="status" className="booking-confirmation">
-      <h2>Cita confirmada</h2>
-      <p>Reserva n.º {confirmation.id}: {confirmation.service_name} con {confirmation.professional_name}</p>
-      <p>{confirmation.starts_at.slice(0, 10).split('-').reverse().join('/')}, {confirmation.starts_at.slice(11)}–{confirmation.ends_at.slice(11)}</p>
-      <p>{clp.format(confirmation.price_clp)}</p>
-    </section>
+    <BookingReceipt confirmation={confirmation} />
   )
 
   if (!profile.services.length) return <p>No hay servicios disponibles para reservar.</p>
@@ -151,5 +154,17 @@ export function BookingForm({ profile }: { profile: Profile }) {
         <button type="submit" className="public-button" disabled={saving}>{saving ? 'Confirmando…' : 'Confirmar cita'}</button>
       </div>}
     </form>
+  )
+}
+
+export function BookingReceipt({ confirmation }: { confirmation: Confirmation }) {
+  return (
+    <section role="status" className="booking-confirmation">
+      <h2>Cita confirmada</h2>
+      <p>Reserva n.º {confirmation.id}: {confirmation.service_name} con {confirmation.professional_name}</p>
+      <p>{confirmation.starts_at.slice(0, 10).split('-').reverse().join('/')}, {confirmation.starts_at.slice(11)}–{confirmation.ends_at.slice(11)}</p>
+      <p>{clp.format(confirmation.price_clp)}</p>
+      <a className="public-button" href={bookingPath}>Agendar otra cita</a>
+    </section>
   )
 }

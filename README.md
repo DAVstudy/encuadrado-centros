@@ -128,7 +128,11 @@ Para revisar este bloque, abre `/centros/centro-bienestar` en escritorio y móvi
 
 El formulario presenta tres secciones numeradas: servicio o profesional, fecha y hora, y datos del paciente. No es un asistente con navegación entre pantallas: las secciones se habilitan según la selección. Los horarios usan controles de opción única con las horas devueltas por Flask; no se simula disponibilidad. El resumen aparece al lado en escritorio y antes de confirmar en móvil, y refleja el precio mostrado, incluso después de una reconfirmación.
 
+La primera sección pregunta cómo quieres comenzar. Los selectores usan una presentación nativa compacta y una mejora progresiva del menú donde el navegador admite `appearance: base-select`; en otros navegadores se conserva el control clásico, cuya ventana puede variar según el sistema. Se muestran hasta 15 horas inicialmente y «Ver más horarios» revela las restantes sin cambiar sus valores ni borrar la selección.
+
 Las reglas no cambian: siguen disponibles ambos caminos de reserva y la validación de RUT, solapamientos y precios. Se conservan los datos dentro del flujo al corregir un conflicto; navegar a otra página o recargar inicia un formulario nuevo. El botón sigue diciendo «Confirmar cita», sin repetir el importe, y se deshabilita mientras se envía la confirmación.
+
+Después de confirmar, el encabezado y el comprobante ofrecen «Agendar otra cita». Esa acción y el icono de reserva de la cabecera abren `/agendar` como un proceso nuevo. Antes de confirmar, el icono mantiene el enlace interno al formulario para no descartar los datos. El pie de la pantalla ocupa la parte inferior también cuando el contenido es corto.
 
 Para comprobarlo, pulsa **Agendar** desde la portada o una tarjeta, abre `/agendar` directamente y recarga esa pantalla. Prueba ambos caminos, la selección de fecha y hora, el resumen y la confirmación. Verifica que un conflicto permita elegir otra hora sin perder los datos y que un precio modificado actualice también el resumen. Revisa el ancho móvil y el uso con teclado. El acceso y la agenda interna conservan sus rutas y quedan para su propio bloque visual.
 

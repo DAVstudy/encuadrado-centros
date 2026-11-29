@@ -24,12 +24,22 @@ export function BookingSchedule(props: Props) {
           : <fieldset className="booking-times">
             <legend>Hora</legend>
             <div className="booking-slot-grid">
-              {props.slots.map(slot => <label className="booking-slot" key={slot}>
+              {props.slots.slice(0, 15).map(slot => <label className="booking-slot" key={slot}>
                 <input type="radio" name="booking-time" required value={slot} checked={props.start === slot}
                   onChange={() => props.onSlotChange(slot)} />
                 <span>{slot.slice(11)}</span>
               </label>)}
             </div>
+            {props.slots.length > 15 && <details className="booking-more-slots">
+              <summary>Ver {props.slots.length - 15} horarios más</summary>
+              <div className="booking-slot-grid">
+                {props.slots.slice(15).map(slot => <label className="booking-slot" key={slot}>
+                  <input type="radio" name="booking-time" required value={slot} checked={props.start === slot}
+                    onChange={() => props.onSlotChange(slot)} />
+                  <span>{slot.slice(11)}</span>
+                </label>)}
+              </div>
+            </details>}
           </fieldset>)}
       </>}
     </fieldset>
