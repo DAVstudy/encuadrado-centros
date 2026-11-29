@@ -122,3 +122,18 @@ test('loading and errors do not invent public center data or services', () => {
     assert.ok(!html.includes('id="reservar"'))
   }
 })
+
+for (const [file, name, props, region] of [
+  ['PublicHeader', 'PublicHeader', { name: profile.name, showSections: true }, /<header[\s\S]*?<\/header>/],
+  ['ServicesSection', 'ServicesSection', { services: profile.services, formatPrice }, /<section id="servicios"[\s\S]*?<\/section>/],
+  ['ProfessionalsSection', 'ProfessionalsSection', { professionals: profile.professionals }, /<section id="profesionales"[\s\S]*?<\/section>/],
+]) {
+  test(`${name} renders the same content independently and inside the public profile`, () => {
+    const { PublicProfile } = components()
+    const section = components(new URL(`../src/${file}.tsx`, import.meta.url))[name]
+    const standalone = renderToStaticMarkup(createElement(section, props)).match(region)?.[0]
+    const composed = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice })).match(region)?.[0]
+    assert.ok(standalone, `Missing section: ${name}`)
+    assert.equal(standalone, composed)
+  })
+}
