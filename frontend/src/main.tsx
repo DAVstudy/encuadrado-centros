@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Agenda, Login } from './panel'
+import { PublicProfile } from './PublicProfile'
+import './public-profile.css'
 
 const api = '/api/public/centro-bienestar'
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' })
@@ -203,17 +205,9 @@ function App() {
   }, [])
 
   return (
-    <main>
-      <h1>{profile?.name ?? 'Encuadrado Centros'}</h1>
-      <nav><a href="/agenda">Agenda interna</a></nav>
-      {profile ? <>
-        {profile.description && <p>{profile.description}</p>}
-        <p>Horario diario: {profile.opens_at}–{profile.closes_at}</p>
-        <Booking profile={profile} />
-      </>
-        : failed ? <p role="alert">No se pudo cargar el perfil del centro. Recarga la página para volver a intentarlo.</p>
-        : <p role="status">Cargando el perfil del centro…</p>}
-    </main>
+    <PublicProfile profile={profile} failed={failed} formatPrice={price => clp.format(price)}>
+      {profile && <Booking profile={profile} />}
+    </PublicProfile>
   )
 }
 
