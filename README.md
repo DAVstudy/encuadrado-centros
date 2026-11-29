@@ -84,7 +84,7 @@ El acceso y la agenda usan la misma identidad visual naranja que el perfil públ
 
 El administrador navega entre **Citas**, **Servicios** y **Configuración** desde la barra lateral, adaptada a navegación compacta en móvil. Los demás roles solo reciben su navegación de citas. Las secciones administrativas se ocultan sin desmontar sus editores, para conservar borradores y operaciones pendientes al cambiar de vista.
 
-El perfil limitado ve «Vigente» o «Cancelada» debajo del servicio, sin una columna nueva de estado ni acciones de cancelación. En el catálogo, **Editar** usa naranja claro y **Retirar** rojo; la distinción es visual y conserva las operaciones y confirmaciones existentes.
+Todos los perfiles ven «Vigente» o «Cancelada» debajo del servicio, sin una columna nueva de estado. El perfil limitado sigue sin acciones de cancelación. En el catálogo, **Editar** usa naranja claro y **Retirar** rojo; la distinción es visual y conserva las operaciones y confirmaciones existentes.
 
 La sesión muestra nombre, rol y retrato local usando `professional_id`, un campo adicional de las respuestas autenticadas de sesión. Es el identificador real del profesional, no una asociación por nombre o rol. Si falta una imagen válida se muestran iniciales. Reinicia Flask al incorporar este cambio de API; conserva las claves de tu base de demo existente.
 
