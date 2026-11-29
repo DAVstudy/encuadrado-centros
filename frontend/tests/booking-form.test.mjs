@@ -10,8 +10,16 @@ const profile = {
   first_date: '2040-02-01', last_date: '2040-02-29',
   services: [{ id: 1, name: 'Sesión Psicológica', price_clp: 25000, duration_minutes: 30 }],
   professionals: [{ id: 2, name: 'Mateo Reyes' }],
+  terms_text: 'Condiciones completas\n<script>unsafe()</script>', terms_version: 1,
 }
 const noop = () => {}
+
+test('terms show the full escaped text and an initially unchecked required checkbox', () => {
+  const html = render('BookingTerms', { text: profile.terms_text, accepted: false, onChange: noop })
+  assert.ok(html.includes('Condiciones completas\n&lt;script&gt;unsafe()&lt;/script&gt;'))
+  assert.match(html, /type="checkbox"[^>]*required=""/)
+  assert.doesNotMatch(html, /checked=""|<script>/)
+})
 function render(name, props) {
   const component = loadComponent(new URL(`${name}.tsx`, booking))[name]
   return renderToStaticMarkup(createElement(component, props))

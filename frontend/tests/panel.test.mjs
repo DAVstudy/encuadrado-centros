@@ -78,7 +78,8 @@ test('agenda roles separate center-wide reading from editing and cancellation', 
 })
 
 test('limited center sections show settings and services as text without mutation controls', () => {
-  const settings = { name: 'Centro Demo', description: '<Descripción>', opens_at: '09:00', closes_at: '18:00' }
+  const settings = { name: 'Centro Demo', description: '<Descripción>', opens_at: '09:00', closes_at: '18:00',
+    terms_text: 'Primera línea\n<script>terms()</script>', terms_version: 3 }
   const services = [{ id: 1, name: '<Consulta>', price_clp: 25000, duration_minutes: 30 }]
   const html = render(AgendaView, {
     account: { name: 'Lector', role: 'limited' }, appointments: [appointment], canCancel: false,
@@ -90,6 +91,8 @@ test('limited center sections show settings and services as text without mutatio
   assert.match(html, /&lt;Descripción&gt;/)
   assert.match(html, /09:00/)
   assert.match(html, /18:00/)
+  assert.match(html, /Primera línea\n&lt;script&gt;terms\(\)&lt;\/script&gt;/)
+  assert.match(html, /Términos y condiciones/)
   assert.match(html, /&lt;Consulta&gt; · 25000 CLP · 30 min/)
   assert.doesNotMatch(html, /<form|<input|<textarea|<select|Guardar|Crear servicio|Retirar|>Editar<|Cancelar/)
   assert.match(render(CatalogReadView, { services: [] }), /No hay servicios activos/)
