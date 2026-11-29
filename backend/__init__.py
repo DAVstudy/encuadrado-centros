@@ -51,6 +51,7 @@ def create_app(config=None) -> Flask:
     @app.get(f"/centros/{booking.SLUG}")
     @app.get("/iniciar-sesion")
     @app.get("/agenda")
+    @app.get("/agendar")
     def index():
         return send_from_directory(app.config["FRONTEND_DIST"], "index.html")
 

@@ -1,27 +1,13 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { basename } from 'node:path'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import ts from 'typescript'
+import { loadComponent } from './component-loader.mjs'
 
-const require = createRequire(import.meta.url)
 const publicComponents = new URL('../src/components/public-profile/', import.meta.url)
 
-// Compile the actual component in memory; do not generate files in the worktree.
 function components(file = new URL('PublicProfile.tsx', publicComponents)) {
-  const source = readFileSync(file, 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS },
-  })
-  const module = { exports: {} }
-  const resolve = name => /\.(jpg|png|svg)$/.test(name)
-    ? `/assets/${basename(name)}`
-    : name.startsWith('./') ? components(new URL(`${name}.tsx`, file)) : require(name)
-  new Function('require', 'module', 'exports', outputText)(resolve, module, module.exports)
-  return module.exports
+  return loadComponent(file)
 }
 
 const profile = {
@@ -65,7 +51,7 @@ test('navigation has the supplied logo and four icons without losing accessible 
   for (const [label, target, icon] of [
     ['Servicios', '#servicios', 'cuidado-de-la-salud.png'],
     ['Profesionales', '#profesionales', 'equipo-medico.png'],
-    ['Agendar una cita', '#reservar', 'agenda.png'],
+    ['Agendar una cita', '/agendar', 'agenda.png'],
     ['Acceso Profesionales', '/agenda', 'administracion.png'],
   ]) {
     const link = header.match(new RegExp(`<a[^>]*href="${target}"[^>]*>[\\s\\S]*?<\\/a>`))?.[0] ?? ''
@@ -89,22 +75,22 @@ test('service headings keep duration inside the title and preserve the user sche
   const { PublicProfile } = components()
   const html = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice }))
   assert.match(html, /<h3 class="public-service-heading"><span[^>]*>Sesión Psicológica<\/span>\s*<span class="public-duration">30 min<\/span><\/h3>/)
-  assert.match(html, /<a class="public-button" href="#reservar"[^>]*>Agendar<\/a>/)
+  assert.match(html, /<a class="public-button" href="\/agendar"[^>]*>Agendar<\/a>/)
   assert.ok(html.includes('Contamos con distintos servicios enfocados en tu bienestar'))
   assert.ok(html.includes('Profesionales con trayectoria clínica'))
   assert.ok(html.includes('Medicina Integrativa'))
   assert.ok(!html.includes('Imagen ficticia'))
 })
 
-test('booking links reach the existing booking region without replacing its child', () => {
+test('booking links reach the dedicated screen and the profile no longer embeds a form', () => {
   const { PublicProfile } = components()
-  const form = createElement('form', { 'data-existing-booking': 'true' }, 'Formulario existente')
-  const html = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice }, form))
-  assert.ok(html.includes('href="#reservar"'))
+  const html = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice }))
+  assert.ok(html.includes('href="/agendar"'))
+  assert.ok(!html.includes('href="#reservar"'))
   for (const section of ['servicios', 'profesionales', 'reservar']) {
     assert.ok(html.includes(`id="${section}"`))
   }
-  assert.equal((html.match(/data-existing-booking/g) ?? []).length, 1)
+  assert.ok(!html.includes('<form'))
   assert.ok(html.includes('href="/agenda"'))
 })
 
