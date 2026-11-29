@@ -131,7 +131,8 @@ def test_login_and_logout(config, email, role, name):
     assert login(client, "nadie@demo.test").status_code == 401
     response = login(client, email.upper())
     assert response.status_code == 200
-    assert response.json == {"role": role, "name": name}
+    assert response.json == {"role": role, "name": name, "professional_id": next(
+        professional_id for _, account_role, professional_id, _ in ACCOUNTS if account_role == role)}
     assert "HttpOnly" in response.headers["Set-Cookie"]
     assert "SameSite=Strict" in response.headers["Set-Cookie"]
     assert client.get("/api/session").json == response.json
@@ -140,6 +141,22 @@ def test_login_and_logout(config, email, role, name):
     assert client.post("/api/session/logout", json={}).status_code == 204
     for endpoint in ("/api/session", "/api/agenda"):
         assert client.get(endpoint).status_code == 401
+
+
+def test_identity_uses_authenticated_professional_fk(config):
+    from werkzeug.security import generate_password_hash
+
+    app = create_app(config)
+    with closing(booking.connect(config["DATABASE"])) as db, db:
+        db.execute("INSERT INTO professionals VALUES (?, ?)", (42, "Elena Vidal"))
+        db.execute("INSERT INTO accounts VALUES (?, ?, ?, ?)",
+                   (42, "other@demo.test", generate_password_hash(DEMO_PASSWORD), "member"))
+    client = app.test_client()
+    response = login(client, "other@demo.test")
+    expected = {"role": "member", "name": "Elena Vidal", "professional_id": 42}
+    assert response.status_code == 200
+    assert response.json == expected
+    assert client.get("/api/session").json == expected
 
 
 def reserve(client, professional_id, minute):

@@ -76,21 +76,25 @@ Al cerrar sesión, Flask revoca la sesión actual en SQLite. Las sesiones caduca
 | `limitado@demo.test` | Inés Silva | Solo sus citas, en modo de solo lectura |
 
 1. Crea una reserva pública con Mateo Reyes usando datos ficticios.
-2. Abre **Agenda interna** (`/agenda`). Sin sesión te lleva a `/iniciar-sesion`. Entra como miembro con la contraseña usada al crear la demo (`echo "$ENCUADRADO_DEMO_PASSWORD"` en la terminal de Flask si sigues usando el valor inicial). Comprueba el rol, paciente, correo, teléfono, fecha, hora y servicio.
+2. Abre **Agenda interna** (`/agenda`). Sin sesión te lleva a `/iniciar-sesion`. Entra como miembro con la contraseña usada al crear la demo (`echo "$ENCUADRADO_DEMO_PASSWORD"` en la terminal de Flask si sigues usando el valor inicial). Comprueba la identidad de la sesión, el rol, paciente, fecha, hora y servicio. La tabla ya no muestra correo, teléfono ni una columna de estado.
 3. Cierra sesión y entra como limitado: no debe aparecer la reserva de Mateo. Si creas otra reserva pública con Inés, aparecerá en su agenda, sin controles de edición.
 4. Cierra sesión y entra como administrador: deben aparecer ambas citas, cada una con el profesional correspondiente. Cierra sesión y vuelve a abrir `/agenda`: debe pedir acceso otra vez.
 
 El acceso y la agenda usan la misma identidad visual naranja que el perfil público. En pantallas estrechas, la tabla conserva sus encabezados y permite desplazamiento horizontal dentro de una región enfocable por teclado; las columnas y acciones visibles siguen dependiendo del rol y de los datos entregados por el servidor.
 
+El administrador navega entre **Citas**, **Servicios** y **Configuración** desde la barra lateral, adaptada a navegación compacta en móvil. Los demás roles solo reciben su navegación de citas. Las secciones administrativas se ocultan sin desmontar sus editores, para conservar borradores y operaciones pendientes al cambiar de vista.
+
+La sesión muestra nombre, rol y retrato local usando `professional_id`, un campo adicional de las respuestas autenticadas de sesión. Es el identificador real del profesional, no una asociación por nombre o rol. Si falta una imagen válida se muestran iniciales. Reinicia Flask al incorporar este cambio de API; conserva las claves de tu base de demo existente.
+
 ### Editar el perfil y el horario
 
-1. Entra en `/agenda` como administrador y busca la sección **Editar perfil y horario del centro**.
+1. Entra en `/agenda` como administrador y abre **Configuración** para editar el perfil y horario del centro.
 2. Cambia el nombre, la descripción (hasta 400 caracteres) y el horario diario. Guarda los cambios.
 3. Abre `/centros/centro-bienestar`: la URL es la misma, pero muestra los nuevos datos y ofrece horas según el nuevo horario. Las citas previas siguen en la agenda.
 
 ### Gestionar el catálogo de servicios
 
-1. Entra en `/agenda` como administrador y busca **Gestionar catálogo de servicios**. Crea un servicio con nombre, precio entero en CLP (puede ser 0) y duración entera en minutos (mayor que 0).
+1. Entra en `/agenda` como administrador y abre **Servicios**. Pulsa **Crear servicio** para abrir el panel del formulario; **Editar** abre el mismo panel para un servicio existente. Ingresa nombre, precio entero en CLP (puede ser 0) y duración entera en minutos (mayor que 0).
 2. Abre el perfil público y reserva el servicio. Edita su nombre, precio o duración desde la agenda; al volver a abrir el perfil, las nuevas reservas usan los datos actualizados. Si la duración no cabe en el horario, no se ofrecen horas para ese servicio.
 3. Retira el servicio: desaparece del perfil y ya no puede reservarse. Las citas anteriores siguen en la agenda y conservan su horario, nombre y precio originales.
 
@@ -99,7 +103,7 @@ El inicio de cada bloque se calcula cada 15 minutos a partir de la hora de apert
 ### Cancelar una cita
 
 1. Entra en `/agenda`. El administrador ve todas las citas del centro y puede cancelar cualquiera; el miembro solo ve y cancela las suyas; el limitado no tiene la acción.
-2. Pulsa **Cancelar** en una cita vigente y confirma. La fila permanece en el historial como **Cancelada** y conserva sus datos originales.
+2. Pulsa **Cancelar** en una cita vigente (la **×** en móvil, con la misma etiqueta accesible) y confirma. La fila permanece diferenciada en el historial y conserva sus datos originales, sin una columna adicional de estado ni posibilidad de cancelarla de nuevo. La hora se presenta debajo de la fecha.
 3. Abre el perfil público: la hora cancelada vuelve a ofrecerse si cumple las reglas vigentes de fecha, horario y solapamiento.
 
 ## Verificación
@@ -114,11 +118,11 @@ npm --prefix frontend run build
 
 El perfil público usa una paleta naranja y muestra el centro, el equipo y los servicios con sus precios y duraciones desde Flask. Las imágenes locales del centro y los retratos son material ficticio generado con IA para la demo; no representan identidades verificadas. Los profesionales sin retrato disponible muestran sus iniciales, también si falla la carga de la imagen.
 
-Los botones «Agendar» abren `/agendar`, sin seleccionar automáticamente un servicio o profesional. El perfil ya no contiene el formulario al pie: muestra un botón hacia esa pantalla. El rediseño de los pasos del formulario, del acceso y de la agenda queda para los siguientes bloques. No se incorporan datos ni lógica de reservas del prototipo visual.
+Los botones «Agendar» abren `/agendar`, sin seleccionar automáticamente un servicio o profesional. El perfil ya no contiene el formulario al pie: muestra un botón hacia esa pantalla. El acceso y la agenda mantienen sus propias rutas. No se incorporan datos ni lógica de reservas del prototipo visual.
 
 En móvil, la cabecera muestra el logo y los iconos de servicios, profesionales, reserva y acceso del equipo; los enlaces conservan sus nombres accesibles. En escritorio muestra sus etiquetas. La presentación del centro está separada en `PublicHero.tsx`, con un título centrado de `2rem` en pantallas pequeñas. Las tarjetas de servicios ocupan el espacio disponible de cada fila y las del equipo centran su contenido. La tipografía usa una única familia del sistema en todo el perfil público.
 
-Los componentes del perfil están agrupados en `frontend/src/components/public-profile/`, junto con sus estilos y tipos. `PublicProfile.tsx` compone `PublicHeader`, `PublicHero`, `ServicesSection` y `ProfessionalsSection`. Cada sección recibe sus datos por propiedades. El estado de carga de retratos permanece junto al equipo y los tipos comunes viven en `types.ts`. Las imágenes se mantienen en `frontend/src/assets/`.
+Los componentes del perfil están agrupados en `frontend/src/components/public-profile/`, junto con sus estilos y tipos. `PublicProfile.tsx` compone `PublicHeader`, `PublicHero`, `ServicesSection` y `ProfessionalsSection`. Cada sección recibe sus datos por propiedades. Los retratos, las iniciales y el respaldo ante errores se comparten con el panel mediante `components/shared/ProfessionalAvatar.tsx`; los tipos del perfil viven en `types.ts`. Las imágenes se mantienen en `frontend/src/assets/`.
 
 Para revisar este bloque, abre `/centros/centro-bienestar` en escritorio y móvil. Comprueba las tarjetas, precios, duración, horario y navegación. Las pruebas de renderizado no sustituyen esta comprobación en navegador.
 
@@ -134,7 +138,7 @@ Las reglas no cambian: siguen disponibles ambos caminos de reserva y la validaci
 
 Después de confirmar, el encabezado y el comprobante ofrecen «Agendar otra cita». Esa acción y el icono de reserva de la cabecera abren `/agendar` como un proceso nuevo. Antes de confirmar, el icono mantiene el enlace interno al formulario para no descartar los datos. El pie de la pantalla ocupa la parte inferior también cuando el contenido es corto.
 
-Para comprobarlo, pulsa **Agendar** desde la portada o una tarjeta, abre `/agendar` directamente y recarga esa pantalla. Prueba ambos caminos, la selección de fecha y hora, el resumen y la confirmación. Verifica que un conflicto permita elegir otra hora sin perder los datos y que un precio modificado actualice también el resumen. Revisa el ancho móvil y el uso con teclado. El acceso y la agenda interna conservan sus rutas y quedan para su propio bloque visual.
+Para comprobarlo, pulsa **Agendar** desde la portada o una tarjeta, abre `/agendar` directamente y recarga esa pantalla. Prueba ambos caminos, la selección de fecha y hora, el resumen y la confirmación. Verifica que un conflicto permita elegir otra hora sin perder los datos y que un precio modificado actualice también el resumen. Revisa el ancho móvil y el uso con teclado. El acceso y la agenda interna conservan sus rutas.
 
 Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas, los conflictos de horario, la cancelación por rol y la liberación del horario cancelado.
 
