@@ -17,8 +17,8 @@ body:has(.public-profile) {
 .public-profile :focus-visible { outline: 3px solid #ad4a13; outline-offset: 4px; }
 .public-profile :where(button, input, select) { font: inherit; max-width: 100%; }
 .public-profile :where(h1, h2, h3, p, figure) { margin: 0; }
-.public-profile :where(h1, h2) { font-family: Georgia, serif; line-height: 1.12; font-weight: 400; }
-.public-profile h1 { font-size: clamp(2.7rem, 6vw, 4.8rem); overflow-wrap: anywhere; }
+.public-profile :where(h1, h2) { font-family: inherit; line-height: 1.2; font-weight: 600; letter-spacing: -.025em; }
+.public-profile h1 { font-size: clamp(2.5rem, 5vw, 4rem); overflow-wrap: anywhere; }
 .public-profile h2 { font-size: clamp(2rem, 4vw, 3rem); }
 .public-profile h3 { font-size: 1.2rem; line-height: 1.4; overflow-wrap: anywhere; }
 .public-profile section[id] { scroll-margin-top: 1rem; }
@@ -48,26 +48,33 @@ body:has(.public-profile) {
   padding: 1.1rem max(1.5rem, calc((100% - 1120px) / 2));
   border-bottom: 1px solid var(--public-border);
 }
-.public-profile .public-brand { color: var(--public-ink); font: 1.5rem Georgia, serif; text-decoration: none; overflow-wrap: anywhere; }
+.public-profile .public-brand { display: inline-flex; align-items: center; gap: .65rem; color: var(--public-ink); font-size: 1.25rem; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.public-profile .public-logo { width: 48px; height: 48px; object-fit: contain; flex-shrink: 0; }
 .public-profile nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; }
-.public-profile nav a { font-size: .9rem; }
+.public-profile nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-size: 1rem; font-weight: 600; text-decoration: none; }
+.public-profile .public-nav-icon { display: none; }
 .public-profile .public-skip-link { position: absolute; top: -10rem; left: 1rem; z-index: 1; padding: .75rem; background: white; }
 .public-profile .public-skip-link:focus { top: 1rem; }
 .public-profile .public-hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 3rem; padding-block: 4rem; }
-.public-profile .public-hero h1 { margin-block: 1rem 1.5rem; }
+.public-profile .public-hero h1 { margin-block: 1rem 1.5rem; text-align: center; }
 .public-profile .public-intro { color: var(--public-muted); font-size: 1.15rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .public-profile .public-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1.75rem; }
 .public-profile .public-hours { padding-top: 1rem; border-top: 1px solid var(--public-border); color: var(--public-muted); }
 .public-profile .public-clinic-image { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1.5rem; }
-.public-profile figcaption { color: var(--public-muted); font-size: .75rem; margin-top: .5rem; }
 .public-profile .public-services { background: #f8ecdf; padding-block: 3.5rem; }
 .public-profile section h2 { margin-block: .65rem 1rem; }
 .public-profile .public-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-top: 2rem; }
+.public-profile .public-services .public-card-grid { display: flex; flex-wrap: wrap; }
+.public-profile .public-services .public-card { flex: 1 1 18rem; min-width: 0; }
 .public-profile .public-card { background: white; border: 1px solid var(--public-border); border-radius: 1rem; padding: 1.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
 .public-profile .public-card a { margin-top: auto; font-weight: 600; }
-.public-profile .public-duration { background: #fff1e7; color: var(--public-primary); border-radius: 2rem; padding: .15rem .7rem; font-size: .85rem; }
+.public-profile .public-services .public-card > .public-button { align-self: flex-end; }
+.public-profile .public-service-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; width: 100%; }
+.public-profile .public-service-heading > span:first-child { min-width: 0; }
+.public-profile .public-duration { flex-shrink: 0; white-space: nowrap; background: #fff1e7; color: var(--public-primary); border-radius: 2rem; padding: .15rem .7rem; font-size: .85rem; }
 .public-profile .public-price { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 .public-profile .public-team { padding-block: 4rem; }
+.public-profile .public-team .public-card { align-items: center; text-align: center; }
 .public-profile .public-team > p:not(.public-eyebrow) { color: var(--public-muted); }
 .public-profile .public-avatar { display: inline-flex; position: relative; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; width: 80px; height: 80px; border-radius: 50%; background: #fce8d9; color: var(--public-primary); font-size: 1.5rem; font-weight: 600; }
 .public-profile .public-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -82,14 +89,21 @@ body:has(.public-profile) {
 .public-profile .public-status p { margin-top: 1.5rem; }
 
 @media (max-width: 800px) {
+  .public-profile .public-header { flex-wrap: nowrap; gap: .5rem; padding: .75rem 1rem; }
+  .public-profile .public-logo { width: 40px; height: 40px; }
+  .public-profile .public-brand-name, .public-profile .public-nav-label { display: none; }
+  .public-profile nav { flex-wrap: nowrap; gap: .25rem; }
+  .public-profile nav a { width: 44px; height: 44px; padding: .5rem; border: 1px solid var(--public-border); border-radius: .65rem; background: transparent; color: var(--public-primary); }
+  .public-profile nav a:hover { background: #fce8d9; }
+  .public-profile .public-nav-icon { display: block; width: 24px; height: 24px; object-fit: contain; }
   .public-profile .public-hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2.5rem; }
   .public-profile .public-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 520px) {
+  .public-profile .public-hero h1 { font-size: 2rem; }
   .public-profile .public-container { width: calc(100% - 2rem); }
   .public-profile .public-header { padding-inline: 1rem; }
-  .public-profile nav { gap: .8rem; }
   .public-profile .public-card-grid { grid-template-columns: 1fr; }
   .public-profile .public-booking-heading, .public-profile .public-booking-form { padding: 1rem; }
 }
