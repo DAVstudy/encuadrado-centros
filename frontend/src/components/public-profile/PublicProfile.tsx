@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { bookingPath } from '../../lib/public-center'
 import type { PublicProfileData } from './types'
 import { PublicHeader } from './PublicHeader'
 import { PublicHero } from './PublicHero'
@@ -11,10 +11,9 @@ type Props = {
   profile: PublicProfileData | null
   failed?: boolean
   formatPrice: (price: number) => string
-  children?: ReactNode
 }
 
-export function PublicProfile({ profile, failed = false, formatPrice, children }: Props) {
+export function PublicProfile({ profile, failed = false, formatPrice }: Props) {
   return (
     <div className="public-profile">
       <a className="public-skip-link" href="#contenido">Saltar al contenido</a>
@@ -28,8 +27,8 @@ export function PublicProfile({ profile, failed = false, formatPrice, children }
             <div className="public-booking-heading">
               <h2 id="booking-title">Agenda tu próxima cita</h2>
               <p>Elige por servicio o por profesional y consulta los horarios disponibles.</p>
+              <a className="public-button public-booking-cta" href={bookingPath}>Agendar una cita</a>
             </div>
-            <div className="public-booking-form">{children}</div>
           </section>
         </> : <section className="public-container public-status">
           <h1>Encuadrado Centros</h1>

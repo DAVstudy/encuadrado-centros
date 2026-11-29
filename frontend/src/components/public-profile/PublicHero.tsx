@@ -1,5 +1,6 @@
 import type { PublicProfileData } from './types'
 import clinicImage from '../../assets/clinic-demo.jpg'
+import { bookingPath } from '../../lib/public-center'
 
 export function PublicHero({ profile }: { profile: PublicProfileData }) {
   return (
@@ -9,7 +10,7 @@ export function PublicHero({ profile }: { profile: PublicProfileData }) {
         <h1 id="public-title">{profile.name}</h1>
         {profile.description && <p className="public-intro">{profile.description}</p>}
         <div className="public-actions">
-          <a className="public-button" href="#reservar">Agendar una cita</a>
+          <a className="public-button" href={bookingPath}>Agendar una cita</a>
           <a className="public-button public-button-secondary" href="#profesionales">Conoce al equipo</a>
         </div>
         <p className="public-hours">Horario: <strong>{profile.opens_at}–{profile.closes_at}</strong></p>

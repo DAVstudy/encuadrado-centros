@@ -52,7 +52,7 @@ Abre <http://127.0.0.1:5000>. Flask sirve `frontend/dist/index.html`, sus archiv
 
 ## Probar una reserva
 
-1. Abre `/centros/centro-bienestar` (también puedes entrar por `/`). La demo incluye cinco servicios y tres profesionales.
+1. Abre `/centros/centro-bienestar` (también puedes entrar por `/`) y pulsa **Agendar**. La pantalla `/agendar` contiene el formulario y también puede abrirse directamente. La demo incluye cinco servicios y tres profesionales.
 2. En **Deseas reservar por:**, la opción **Por servicio** aparece primero y está marcada por defecto. Elige un servicio y luego un profesional, o cambia a **Por profesional** para elegir primero a quién quieres ver y luego un servicio activo del centro (RN-03).
 3. Elige una fecha del próximo mes calendario y una hora disponible. El horario inicial es de 09:00 a 18:00 todos los días, en hora local del centro; el administrador puede cambiarlo.
 4. Ingresa datos de contacto ficticios y un RUT con dígito verificador válido; luego confirma. Si el bloque se ocupó o el RUT ya tiene una cita activa que se cruza, puedes elegir otra hora sin volver a ingresar tus datos.
@@ -103,7 +103,7 @@ El inicio de cada bloque se calcula cada 15 minutos a partir de la hora de apert
 ## Verificación
 
 ```sh
-node --test frontend/tests/public-profile.test.mjs
+node --test frontend/tests/*.test.mjs
 python -m pytest -q
 npm --prefix frontend run build
 ```
@@ -112,13 +112,21 @@ npm --prefix frontend run build
 
 El perfil público usa una paleta naranja y muestra el centro, el equipo y los servicios con sus precios y duraciones desde Flask. Las imágenes locales del centro y los retratos son material ficticio generado con IA para la demo; no representan identidades verificadas. Los profesionales sin retrato disponible muestran sus iniciales, también si falla la carga de la imagen.
 
-Los botones «Agendar» llevan al formulario existente, sin seleccionar automáticamente un servicio o profesional ni borrar sus datos. El rediseño del formulario, del acceso y de la agenda queda para los siguientes bloques. No se incorporan datos ni lógica de reservas del prototipo visual.
+Los botones «Agendar» abren `/agendar`, sin seleccionar automáticamente un servicio o profesional. El perfil ya no contiene el formulario al pie: muestra un botón hacia esa pantalla. El rediseño de los pasos del formulario, del acceso y de la agenda queda para los siguientes bloques. No se incorporan datos ni lógica de reservas del prototipo visual.
 
 En móvil, la cabecera muestra el logo y los iconos de servicios, profesionales, reserva y acceso del equipo; los enlaces conservan sus nombres accesibles. En escritorio muestra sus etiquetas. La presentación del centro está separada en `PublicHero.tsx`, con un título centrado de `2rem` en pantallas pequeñas. Las tarjetas de servicios ocupan el espacio disponible de cada fila y las del equipo centran su contenido. La tipografía usa una única familia del sistema en todo el perfil público.
 
-Los componentes del perfil están agrupados en `frontend/src/components/public-profile/`, junto con sus estilos y tipos. `PublicProfile.tsx` compone `PublicHeader`, `PublicHero`, `ServicesSection` y `ProfessionalsSection`. Cada sección recibe sus datos por propiedades; el formato CLP se comparte desde el componente existente. El estado de carga de retratos permanece junto al equipo y los tipos comunes viven en `types.ts`. Las imágenes se mantienen en `frontend/src/assets/`. El formulario de reserva conserva su estado y sus solicitudes en `main.tsx`.
+Los componentes del perfil están agrupados en `frontend/src/components/public-profile/`, junto con sus estilos y tipos. `PublicProfile.tsx` compone `PublicHeader`, `PublicHero`, `ServicesSection` y `ProfessionalsSection`. Cada sección recibe sus datos por propiedades. El estado de carga de retratos permanece junto al equipo y los tipos comunes viven en `types.ts`. Las imágenes se mantienen en `frontend/src/assets/`.
 
-Para revisar este bloque, abre `/centros/centro-bienestar` en escritorio y móvil. Comprueba las tarjetas, precios, duración y horario, los enlaces de navegación y que el formulario conserve los datos al volver desde otra sección. Las pruebas de renderizado no sustituyen esta comprobación en navegador.
+Para revisar este bloque, abre `/centros/centro-bienestar` en escritorio y móvil. Comprueba las tarjetas, precios, duración, horario y navegación. Las pruebas de renderizado no sustituyen esta comprobación en navegador.
+
+### Pantalla de agendamiento (H7, estructura inicial)
+
+`frontend/src/components/booking/` contiene `BookingPage`, el formulario existente `BookingForm`, sus tipos y estilos de página. `main.tsx` sigue cargando el perfil desde Flask y distingue la nueva ruta de las pantallas existentes. Las rutas públicas y el formato CLP se comparten desde `frontend/src/lib/public-center.ts`.
+
+Este bloque cambia la ubicación del formulario, no sus reglas: siguen disponibles los caminos por servicio y por profesional, la disponibilidad real y la validación de RUT, solapamientos y precios. Se conservan los datos dentro del flujo de reserva al corregir un conflicto; navegar a otra página o recargar inicia un formulario nuevo.
+
+Para comprobarlo, pulsa **Agendar** desde la portada o una tarjeta, abre `/agendar` directamente y recarga esa pantalla. Prueba ambos caminos y los enlaces de regreso al centro, servicios y profesionales. El acceso y la agenda interna conservan sus rutas. El diseño visual de cada paso del formulario todavía está pendiente.
 
 Las pruebas usan bases de datos temporales. Cubren el inicio y cierre de sesión, el aislamiento por profesional, la visibilidad de reservas públicas anteriores y nuevas, los conflictos de horario, la cancelación por rol y la liberación del horario cancelado.
 

@@ -3,6 +3,7 @@ import type { PublicProfileData } from './types'
 import elenaImage from '../../assets/elena-demo.jpg'
 import mateoImage from '../../assets/mateo-demo.jpg'
 import inesImage from '../../assets/ines-demo.jpg'
+import { bookingPath } from '../../lib/public-center'
 
 // Fictional demo portraits only. Professional names and the roster come from Flask.
 const portraits: Record<number, string> = { 1: elenaImage, 2: mateoImage, 3: inesImage }
@@ -31,7 +32,7 @@ export function ProfessionalsSection({ professionals }: { professionals: PublicP
           <ProfessionalAvatar {...professional} />
           <h3>{professional.name}</h3>
           <p className="public-eyebrow">Medicina Integrativa</p>
-          <a className="public-button" href="#reservar" aria-label={`Ir al formulario de reserva: ${professional.name}`}>Agendar</a>
+          <a className="public-button" href={bookingPath} aria-label={`Ir al formulario de reserva: ${professional.name}`}>Agendar</a>
         </article>)}
       </div>
       {!professionals.length && <p>No hay profesionales disponibles.</p>}

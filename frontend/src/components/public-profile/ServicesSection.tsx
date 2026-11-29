@@ -1,4 +1,5 @@
 import type { PublicProfileData } from './types'
+import { bookingPath } from '../../lib/public-center'
 
 type Props = {
   services: PublicProfileData['services']
@@ -18,7 +19,7 @@ export function ServicesSection({ services, formatPrice }: Props) {
               <span className="public-duration">{service.duration_minutes} min</span>
             </h3>
             <p className="public-price">{formatPrice(service.price_clp)}</p>
-            <a className="public-button" href="#reservar" aria-label={`Ir al formulario de reserva: ${service.name}`}>Agendar</a>
+            <a className="public-button" href={bookingPath} aria-label={`Ir al formulario de reserva: ${service.name}`}>Agendar</a>
           </article>)}
         </div>
         {!services.length && <p>No hay servicios disponibles para reservar.</p>}
