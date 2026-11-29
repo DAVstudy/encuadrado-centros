@@ -177,11 +177,20 @@ def active_services(db):
     )]
 
 
-def overlapping(db, professional_id, start, end):
+def overlapping(db, professional_id, start, end, exclude_id=None):
     return db.execute(
         """SELECT starts_at, ends_at FROM appointments
-           WHERE professional_id = ? AND cancelled_at IS NULL AND starts_at < ? AND ends_at > ?""",
-        (professional_id, end, start),
+           WHERE professional_id = ? AND cancelled_at IS NULL AND starts_at < ? AND ends_at > ?
+             AND (? IS NULL OR id != ?)""",
+        (professional_id, end, start, exclude_id, exclude_id),
+    )
+
+
+def patient_overlapping(db, digest, start, end, exclude_id=None):
+    return db.execute(
+        """SELECT starts_at, ends_at FROM appointments WHERE patient_rut_digest = ? AND cancelled_at IS NULL
+           AND starts_at < ? AND ends_at > ? AND (? IS NULL OR id != ?)""",
+        (digest, end, start, exclude_id, exclude_id),
     )
 
 
@@ -308,11 +317,7 @@ def confirm_appointment():
             starts_at, ends_at = timestamp(start), timestamp(end)
             if overlapping(db, professional_id, starts_at, ends_at).fetchone():
                 return {"error": "slot_unavailable"}, 409
-            patient_conflict = db.execute(
-                """SELECT 1 FROM appointments WHERE patient_rut_digest = ? AND cancelled_at IS NULL
-                   AND starts_at < ? AND ends_at > ? LIMIT 1""",
-                (patient_rut_digest, ends_at, starts_at),
-            ).fetchone()
+            patient_conflict = patient_overlapping(db, patient_rut_digest, starts_at, ends_at).fetchone()
             if patient_conflict:
                 return {"error": "slot_unavailable", "reason": "patient_overlap"}, 409
             if service["price_clp"] != expected_price:

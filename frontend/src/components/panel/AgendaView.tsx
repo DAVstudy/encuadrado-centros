@@ -7,7 +7,8 @@ import { SessionIdentity } from './SessionIdentity'
 import { PanelNavigation, type PanelView } from './PanelNavigation'
 
 export function AgendaView({ account, appointments, loadFailed, leaving, logoutFailed, cancelling,
-  cancelError, canCancel, onLogout, onCancel, centerEditor, catalogEditor }: AgendaViewProps) {
+  cancelError, canCancel, onLogout, onCancel, onReschedule, actionsDisabled, rescheduleEditor,
+  rescheduleMessage, centerEditor, catalogEditor }: AgendaViewProps) {
   const [selectedView, setSelectedView] = useState<PanelView>('appointments')
   const canViewCenter = account?.role === 'admin' || account?.role === 'limited'
   const activeView: PanelView = canViewCenter ? selectedView : 'appointments'
@@ -32,7 +33,9 @@ export function AgendaView({ account, appointments, loadFailed, leaving, logoutF
               : appointments === null ? <p role="status">Cargando la agenda…</p>
               : appointments.length === 0 ? <p>No hay citas para mostrar.</p>
               : <AppointmentTable account={account} appointments={appointments} cancelling={cancelling}
-                canCancel={canCancel} onCancel={onCancel} />}
+                canCancel={canCancel} onCancel={onCancel} onReschedule={onReschedule} actionsDisabled={actionsDisabled} />}
+            {rescheduleMessage && <p role="status" className="staff-alert">{rescheduleMessage}</p>}
+            {rescheduleEditor}
           </section>
           {cancelError && <p role="alert" className="staff-alert">{cancelError}</p>}
           {canViewCenter && <div className="staff-editors">

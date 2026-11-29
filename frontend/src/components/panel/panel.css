@@ -77,6 +77,9 @@
 .is-cancelled .staff-appointment-status { background: #e7d8d2; color: #70463a; }
 .staff-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .staff-cancel-mobile { display: none; }
+.staff-appointment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.staff-reschedule { margin-top: 1.25rem; }
+.staff-reschedule select { width: 100%; min-height: 44px; padding: .65rem .75rem; border: 1px solid #cbb6a8; border-radius: .55rem; background: #fffaf6; color: var(--staff-ink); font: inherit; }
 .staff-editors { min-width: 0; }
 .staff-editors > .staff-view-panel > section { min-width: 0; padding: 1.25rem; border: 1px solid var(--staff-border); border-radius: 1rem; background: white; }
 .staff-editors > .staff-view-panel > section h2 { font-size: 1.25rem; }

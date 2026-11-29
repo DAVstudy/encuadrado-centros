@@ -1,6 +1,7 @@
 import re
+import sqlite3
 from contextlib import closing
-from datetime import datetime
+from datetime import date, datetime
 from hashlib import sha256
 from secrets import token_urlsafe
 from time import time
@@ -8,7 +9,8 @@ from time import time
 from flask import Blueprint, current_app, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .booking import active_services, center_settings, connect, database, valid_id
+from .booking import (STEP, active_services, bookable_day, booking_window, center_settings, connect,
+                      database, overlapping, patient_overlapping, slot_bounds, timestamp, valid_id)
 
 api = Blueprint("panel", __name__, url_prefix="/api")
 DEMO_ACCOUNTS = (
@@ -187,6 +189,101 @@ def cancel_appointment(appointment_id):
         if not updated.rowcount:
             return {"error": "appointment_already_cancelled"}, 409
     return {"id": appointment_id, "cancelled_at": cancelled_at}
+
+
+def appointment_to_move(db, account, appointment_id):
+    if not valid_id(appointment_id):
+        return None, ({"error": "appointment_not_found"}, 404)
+    appointment = db.execute("SELECT * FROM appointments WHERE id = ?", (appointment_id,)).fetchone()
+    if appointment is None:
+        return None, ({"error": "appointment_not_found"}, 404)
+    if account["role"] != "admin" and appointment["professional_id"] != account["professional_id"]:
+        return None, ({"error": "forbidden"}, 403)
+    if appointment["cancelled_at"] is not None:
+        return None, ({"error": "appointment_already_cancelled"}, 409)
+    return appointment, None
+
+
+def original_duration(appointment):
+    return datetime.fromisoformat(appointment["ends_at"]) - datetime.fromisoformat(appointment["starts_at"])
+
+
+@api.get("/appointments/<int:appointment_id>/availability")
+def reschedule_availability(appointment_id):
+    account = active_account()
+    if account is None:
+        return {"error": "authentication_required"}, 401
+    if account["role"] == "limited":
+        return {"error": "forbidden"}, 403
+    with database() as db:
+        # One read snapshot keeps appointment, schedule and busy intervals coherent.
+        db.execute("BEGIN")
+        appointment, error = appointment_to_move(db, account, appointment_id)
+        if error:
+            return error
+        first, last = booking_window()
+        original_day = datetime.fromisoformat(appointment["starts_at"]).date()
+        try:
+            day = date.fromisoformat(request.args["date"]) if "date" in request.args else (
+                original_day if first <= original_day <= last else first)
+        except ValueError:
+            return {"error": "invalid_date"}, 400
+        if not bookable_day(day):
+            return {"error": "invalid_date"}, 400
+        start, close = slot_bounds(db, day)
+        duration = original_duration(appointment)
+        busy = list(overlapping(db, appointment["professional_id"], timestamp(start), timestamp(close), appointment_id))
+        busy += list(patient_overlapping(db, appointment["patient_rut_digest"], timestamp(start), timestamp(close), appointment_id))
+        slots = []
+        while start + duration <= close:
+            if (timestamp(start) != appointment["starts_at"]
+                    and not any(timestamp(start) < row["ends_at"] and timestamp(start + duration) > row["starts_at"] for row in busy)):
+                slots.append(timestamp(start))
+            start += STEP
+        return {"date": day.isoformat(), "first_date": first.isoformat(), "last_date": last.isoformat(),
+                "duration_minutes": int(duration.total_seconds() // 60), "slots": slots}
+
+
+@api.post("/appointments/<int:appointment_id>/reschedule")
+def reschedule_appointment(appointment_id):
+    account = active_account()
+    if account is None:
+        return {"error": "authentication_required"}, 401
+    if account["role"] == "limited":
+        return {"error": "forbidden"}, 403
+    if not request.is_json:
+        return {"error": "json_required"}, 415
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {"error": "invalid_slot"}, 400
+    try:
+        with database() as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            appointment, error = appointment_to_move(db, account, appointment_id)
+            if error:
+                return error
+            raw_start = data.get("starts_at")
+            try:
+                start = datetime.fromisoformat(raw_start)
+            except (TypeError, ValueError):
+                return {"error": "invalid_slot"}, 400
+            if start.tzinfo is not None or timestamp(start) != raw_start or not bookable_day(start.date()):
+                return {"error": "invalid_slot"}, 400
+            opening, close = slot_bounds(db, start.date())
+            end = start + original_duration(appointment)
+            if start < opening or end > close or (start - opening) % STEP:
+                return {"error": "invalid_slot"}, 400
+            starts_at, ends_at = timestamp(start), timestamp(end)
+            if (overlapping(db, appointment["professional_id"], starts_at, ends_at, appointment_id).fetchone()
+                    or patient_overlapping(db, appointment["patient_rut_digest"], starts_at, ends_at, appointment_id).fetchone()):
+                return {"error": "slot_unavailable"}, 409
+            db.execute("UPDATE appointments SET starts_at = ?, ends_at = ? WHERE id = ?",
+                       (starts_at, ends_at, appointment_id))
+        return {"id": appointment_id, "starts_at": starts_at, "ends_at": ends_at}
+    except sqlite3.OperationalError as error:
+        if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+            raise
+        return {"error": "reschedule_busy"}, 503, {"Retry-After": "1"}
 
 
 @api.route("/center-settings", methods=["GET", "PUT"])

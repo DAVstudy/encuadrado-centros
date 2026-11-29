@@ -28,6 +28,10 @@ export type AgendaViewProps = {
   canCancel: boolean
   onLogout: () => void
   onCancel: (id: number) => void
+  onReschedule?: (id: number) => void
+  actionsDisabled?: boolean
+  rescheduleEditor?: ReactNode
+  rescheduleMessage?: string
   centerEditor?: ReactNode
   catalogEditor?: ReactNode
 }
