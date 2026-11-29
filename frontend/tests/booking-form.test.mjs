@@ -73,7 +73,10 @@ test('schedule shows at most 15 real slots and reveals remaining slots accessibl
   const primary = html.split('<details')[0]
   assert.equal((primary.match(/name="booking-time"/g) ?? []).length, 15)
   assert.ok(html.includes('<details'))
-  assert.ok(html.includes('Ver 2 horarios más'))
+  const disclosure = html.match(/<summary>[\s\S]*?<\/summary>/)?.[0] ?? ''
+  assert.ok(disclosure.includes('Ver más horarios'))
+  assert.ok(disclosure.includes('Ver menos'))
+  assert.ok(!/Ver \d+/.test(disclosure))
   assert.ok(html.includes(slots[15].slice(11)))
   assert.ok((html.match(/name="booking-time"/g) ?? []).length === 17)
   assert.ok((html.match(/<input[^>]+>/g) ?? []).some(input => input.includes(`value="${slots[16]}"`) && input.includes('checked')))
