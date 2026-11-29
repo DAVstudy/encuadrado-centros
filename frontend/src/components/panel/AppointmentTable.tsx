@@ -23,7 +23,9 @@ export function AppointmentTable({ account, appointments, cancelling, canCancel,
         return <tr key={appointment.id} className={appointment.cancelled_at ? 'is-cancelled' : undefined}>
           <td><time dateTime={date}>{date.split('-').reverse().join('/')}</time><br /><time dateTime={appointment.starts_at}>{time}</time></td>
           <td>{appointment.patient_name}</td>
-          <td>{appointment.service_name}{appointment.cancelled_at && <span className="staff-sr-only"> Cancelada</span>}</td>
+          <td>{appointment.service_name}
+            <span className="staff-appointment-status">{appointment.cancelled_at ? 'Cancelada' : 'Vigente'}</span>
+          </td>
           {isAdmin && <td>{appointment.professional_name}</td>}
           {canCancel && <td>{appointment.cancelled_at ? '—' : <button className="staff-button staff-button-quiet staff-cancel-button"
             type="button" disabled={cancelling !== null}

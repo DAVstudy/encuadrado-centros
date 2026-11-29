@@ -198,9 +198,9 @@ function CatalogEditor() {
         {services.map(service => <li className="staff-service-row" key={service.id}>
           <span>{service.name} · {service.price_clp} CLP · {service.duration_minutes} min</span>
           <span className="staff-service-actions">
-            <button type="button" disabled={saving} onClick={() => selectService(service)}
+            <button className="staff-edit-service" type="button" disabled={saving} onClick={() => selectService(service)}
               aria-label={`Editar ${service.name}`}>Editar</button>
-            <button type="button" disabled={saving} aria-label={`Retirar ${service.name}`} onClick={() => {
+            <button className="staff-retire-service" type="button" disabled={saving} aria-label={`Retirar ${service.name}`} onClick={() => {
               if (window.confirm(`¿Retirar «${service.name}» de las nuevas reservas?`)) {
                 void changeCatalog('DELETE', service.id, {})
               }

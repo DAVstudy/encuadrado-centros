@@ -19,6 +19,16 @@ const appointment = {
   patient_name: 'Ana Demo', patient_email: 'ana@example.test', patient_phone: '+56 9 1234 5678', cancelled_at: null,
 }
 
+test('limited accounts see active and cancelled status without an action or status column', () => {
+  const html = render(AppointmentTable, {
+    account: { name: 'Inés Silva', role: 'limited' }, canCancel: false, cancelling: null, onCancel() {},
+    appointments: [appointment, { ...appointment, id: 99, cancelled_at: '2040-02-01T10:00' }],
+  })
+  assert.match(html, /class="staff-appointment-status">Vigente<\/span>/)
+  assert.match(html, /class="staff-appointment-status">Cancelada<\/span>/)
+  assert.doesNotMatch(html, /<th[^>]*>Estado<\/th>|Acciones|<button/)
+})
+
 test('login keeps native required credentials and shows pending and errors', () => {
   const html = render(LoginForm, { pending: false, error: '' })
   assert.match(html, /<input[^>]*type="email"[^>]*autoComplete="username"[^>]*maxLength="254"[^>]*required=""[^>]*name="email"/)
@@ -144,6 +154,9 @@ for (const role of ['admin', 'member', 'limited']) {
     assert.equal(html.includes('<th scope="col">Profesional</th>'), role === 'admin')
     assert.match(html, /role="region"[^>]*tabindex="0"/)
     assert.match(html, /Cancelada/)
+    assert.equal((html.match(/class="staff-appointment-status">Vigente<\/span>/g) ?? []).length, 2)
+    assert.equal((html.match(/class="staff-appointment-status">Cancelada<\/span>/g) ?? []).length, 1)
+    assert.doesNotMatch(html, /<th[^>]*>Estado<\/th>/)
     assert.doesNotMatch(html, /<Paciente>/)
     assert.equal((html.match(/&lt;Paciente&gt;<\/td>/g) ?? []).length, 3)
   })
