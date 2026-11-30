@@ -12,7 +12,7 @@ export function ProfessionalsSection({ professionals }: { professionals: PublicP
           <ProfessionalAvatar {...professional} className="public-avatar" />
           <h3>{professional.name}</h3>
           <p className="public-eyebrow">Medicina Integrativa</p>
-          <a className="public-button" href={bookingPath} aria-label={`Ir al formulario de reserva: ${professional.name}`}>Agendar</a>
+          <a className="public-button" href={`${bookingPath}?professional_id=${professional.id}`} aria-label={`Ir al formulario de reserva: ${professional.name}`}>Agendar</a>
         </article>)}
       </div>
       {!professionals.length && <p>No hay profesionales disponibles.</p>}

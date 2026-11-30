@@ -4,7 +4,9 @@ import { bookingPath, publicCenterPath } from '../../lib/public-center'
 import { BookingForm } from './BookingForm'
 import type { BookingProfile } from './types'
 
-export function BookingPage({ profile, failed = false }: { profile: BookingProfile | null; failed?: boolean }) {
+export function BookingPage({ profile, failed = false, search = '' }: {
+  profile: BookingProfile | null; failed?: boolean; search?: string
+}) {
   const [completed, setCompleted] = useState(false)
   return (
     <div className="public-profile public-booking-page">
@@ -16,7 +18,7 @@ export function BookingPage({ profile, failed = false }: { profile: BookingProfi
             <BookingPageHeading completed={completed} />
           </div>
           <div className="public-booking-form">
-            {profile ? <BookingForm profile={profile} onComplete={() => setCompleted(true)} />
+            {profile ? <BookingForm profile={profile} search={search} onComplete={() => setCompleted(true)} />
               : failed ? <p role="alert">No se pudo cargar el perfil del centro. Recarga la página para volver a intentarlo.</p>
               : <p role="status">Cargando el perfil del centro…</p>}
           </div>

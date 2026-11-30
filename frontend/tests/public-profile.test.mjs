@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadComponent } from './component-loader.mjs'
 
 const publicComponents = new URL('../src/components/public-profile/', import.meta.url)
+
+test('document declares the existing center logo as its PNG favicon', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.match(html, /<link rel="icon" type="image\/png" href="\/src\/assets\/logo-demo\.png"\s*\/>/)
+})
 
 function components(file = new URL('PublicProfile.tsx', publicComponents)) {
   return loadComponent(file)
@@ -75,7 +81,12 @@ test('service headings keep duration inside the title and preserve the user sche
   const { PublicProfile } = components()
   const html = renderToStaticMarkup(createElement(PublicProfile, { profile, formatPrice }))
   assert.match(html, /<h3 class="public-service-heading"><span[^>]*>Sesión Psicológica<\/span>\s*<span class="public-duration">30 min<\/span><\/h3>/)
-  assert.match(html, /<a class="public-button" href="\/agendar"[^>]*>Agendar<\/a>/)
+  for (const service of profile.services) {
+    assert.ok(html.includes(`href="/agendar?service_id=${service.id}" aria-label="Ir al formulario de reserva: ${service.name}"`))
+  }
+  for (const professional of profile.professionals) {
+    assert.ok(html.includes(`href="/agendar?professional_id=${professional.id}" aria-label="Ir al formulario de reserva: ${professional.name}"`))
+  }
   assert.ok(html.includes('Contamos con distintos servicios enfocados en tu bienestar'))
   assert.ok(html.includes('Profesionales con trayectoria clínica'))
   assert.ok(html.includes('Medicina Integrativa'))

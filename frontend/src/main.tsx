@@ -9,7 +9,7 @@ import './components/public-profile/public-profile.css'
 import './components/booking/booking.css'
 import './components/panel/panel.css'
 
-function App({ booking = false }: { booking?: boolean }) {
+function App({ booking = false, search = '' }: { booking?: boolean; search?: string }) {
   const [profile, setProfile] = useState<BookingProfile | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -21,12 +21,12 @@ function App({ booking = false }: { booking?: boolean }) {
   }, [])
 
   return booking
-    ? <BookingPage profile={profile} failed={failed} />
+    ? <BookingPage profile={profile} failed={failed} search={search} />
     : <PublicProfile profile={profile} failed={failed} formatPrice={price => clp.format(price)} />
 }
 
 const path = window.location.pathname.replace(/\/$/, '')
 createRoot(document.getElementById('root')!).render(
   path === '/agenda' ? <Agenda /> : path === '/iniciar-sesion' ? <Login />
-    : <App booking={path === bookingPath} />,
+    : <App booking={path === bookingPath} search={window.location.search} />,
 )
