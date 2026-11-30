@@ -145,3 +145,14 @@ Para una revisión manual breve:
 4. Cancela una cita y comprueba que el bloque vuelve a ofrecerse; detén y reinicia la demo para verificar que conserva los cambios.
 
 El inicio rápido fue probado en Linux. Las instrucciones de macOS y Windows se incluyen para esos entornos, pero no se han ejecutado allí.
+
+## ¿Quieres destacar? — Propuesta de mejora para WhatsApp
+
+El PDF y el prototipo corresponden a la sección opcional **«¿Quieres destacar?» de la prueba**, que propone detectar una necesidad real de un usuario de una aplicación conocida y mostrar una mejora sencilla. Son material complementario e independiente de la aplicación de agendamiento de este repositorio.
+
+- **[Presentación y contexto (PDF)](WhatsApp_%20Recordatorios%20Nativos%20desde%20Mensajes.pdf):** explica la conversación de origen, el problema detectado y la solución propuesta.
+- **[Prototipo interactivo (HTML)](prototipo_interactivo_recordatorios_whatsapp.html):** muestra el flujo para crear un recordatorio, elegir fecha y hora y consultar la confirmación.
+
+**Cómo probarlo:** abre `prototipo_interactivo_recordatorios_whatsapp.html` directamente en tu navegador; no requiere iniciar la aplicación de citas. Desde GitHub, descarga el archivo HTML y ábrelo localmente, ya que la vista del repositorio muestra su código, no el prototipo en ejecución. Pulsa **Crear recordatorio**, elige fecha y hora y pulsa **Guardar recordatorio**.
+
+Es un prototipo conceptual: no está integrado con WhatsApp ni programa notificaciones reales.

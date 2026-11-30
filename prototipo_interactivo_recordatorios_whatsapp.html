@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhatsApp · Recordatorios inteligentes | Prototipo</title>
+  <style>
+    :root {
+      --green: #075e54;
+      --mint: #d9f6e9;
+      --light: #f4f7f6;
+      --ink: #172321;
+      --muted: #66736f
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      background: linear-gradient(135deg, #e8f4ef, #f7f8f7);
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 22px
+    }
+
+    .shell {
+      width: min(100%, 980px);
+      background: white;
+      border-radius: 26px;
+      box-shadow: 0 18px 55px #153b3020;
+      overflow: hidden
+    }
+
+    header {
+      background: var(--green);
+      color: white;
+      padding: 22px 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 750;
+      font-size: 19px
+    }
+
+    .logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #fff;
+      color: var(--green);
+      display: grid;
+      place-items: center;
+      font-size: 24px
+    }
+
+    .tag {
+      font-size: 12px;
+      border: 1px solid #ffffff66;
+      padding: 7px 11px;
+      border-radius: 30px
+    }
+
+    .progress {
+      display: flex;
+      gap: 8px;
+      padding: 17px 24px;
+      background: #f7faf8;
+      border-bottom: 1px solid #e8eeeb
+    }
+
+    .step {
+      flex: 1;
+      text-align: center;
+      padding: 10px 8px;
+      border-radius: 12px;
+      color: #75827d;
+      font-size: 13px;
+      font-weight: 650;
+      background: #edf2ef
+    }
+
+    .step.active {
+      background: #d9f4e8;
+      color: var(--green)
+    }
+
+    .step.done {
+      background: #edf8f2;
+      color: #25805e
+    }
+
+    main {
+      padding: clamp(18px, 4vw, 38px);
+      display: grid;
+      grid-template-columns: 1fr .85fr;
+      gap: 28px;
+      align-items: start
+    }
+
+    h1 {
+      font-size: clamp(24px, 4vw, 34px);
+      margin: 0 0 8px
+    }
+
+    p {
+      line-height: 1.55;
+      color: var(--muted);
+      margin: 0 0 20px
+    }
+
+    .phone {
+      max-width: 410px;
+      margin: auto;
+      border: 9px solid #202927;
+      border-radius: 34px;
+      overflow: hidden;
+      background: #e9e4dc;
+      box-shadow: 0 12px 30px #0002
+    }
+
+    .phonebar {
+      background: #fff;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700
+    }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #d8eee3;
+      color: var(--green);
+      display: grid;
+      place-items: center
+    }
+
+    .chat {
+      padding: 18px 14px;
+      min-height: 330px;
+      background-color: #eee9e0;
+      background-image: radial-gradient(#d9d3c9 1px, transparent 1px);
+      background-size: 18px 18px
+    }
+
+    .bubble {
+      background: white;
+      padding: 14px;
+      border-radius: 15px 15px 15px 4px;
+      max-width: 94%;
+      box-shadow: 0 2px 5px #0000000c;
+      line-height: 1.45
+    }
+
+    .bubble small {
+      display: block;
+      text-align: right;
+      color: #7a8580;
+      margin-top: 7px
+    }
+
+    .mine {
+      margin: 14px 0 0 auto;
+      background: #d9f8c8;
+      border-radius: 15px 15px 4px 15px;
+      max-width: 80%
+    }
+
+    .action {
+      margin-top: 13px;
+      background: white;
+      border-radius: 14px;
+      padding: 8px;
+      box-shadow: 0 8px 22px #0002
+    }
+
+    .action button {
+      width: 100%;
+      border: 0;
+      background: white;
+      padding: 12px;
+      text-align: left;
+      border-radius: 9px;
+      font-size: 15px;
+      color: #26312d;
+      cursor: pointer
+    }
+
+    .action button:hover {
+      background: var(--mint)
+    }
+
+    .panel {
+      background: #fff;
+      border: 1px solid #e6eeea;
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 8px 24px #153b300c
+    }
+
+    .panel h2 {
+      margin: 0 0 8px;
+      font-size: 22px
+    }
+
+    .panel p {
+      font-size: 14px
+    }
+
+    .message {
+      background: #f1f5f3;
+      padding: 15px;
+      border-radius: 13px;
+      margin: 18px 0;
+      font-weight: 600;
+      line-height: 1.4
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin: 15px 0 7px
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #d8e2dd;
+      border-radius: 11px;
+      font: inherit;
+      background: white;
+      color: var(--ink)
+    }
+
+    .primary,
+    .secondary {
+      border: 0;
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-weight: 750;
+      font-size: 15px;
+      cursor: pointer
+    }
+
+    .primary {
+      background: var(--green);
+      color: white;
+      width: 100%;
+      margin-top: 20px
+    }
+
+    .primary:hover {
+      background: #064b44
+    }
+
+    .secondary {
+      background: #edf4f0;
+      color: var(--green);
+      width: 100%;
+      margin-top: 10px
+    }
+
+    .notice {
+      background: #e5f7ee;
+      border-radius: 13px;
+      padding: 13px;
+      margin-top: 16px;
+      color: #17684d;
+      font-size: 13px;
+      line-height: 1.45
+    }
+
+    .success {
+      text-align: center;
+      padding: 12px 0
+    }
+
+    .check {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: #dff6e9;
+      color: #15945e;
+      display: grid;
+      place-items: center;
+      font-size: 42px;
+      margin: 0 auto 18px
+    }
+
+    .summary {
+      text-align: left;
+      background: #f2f6f4;
+      padding: 16px;
+      border-radius: 14px;
+      margin: 18px 0;
+      line-height: 1.8
+    }
+
+    footer {
+      padding: 15px 24px;
+      text-align: center;
+      background: #f7faf8;
+      color: #78847f;
+      font-size: 12px;
+      border-top: 1px solid #e8eeeb
+    }
+
+    .hidden {
+      display: none !important
+    }
+
+    @media(max-width:720px) {
+      main {
+        grid-template-columns: 1fr
+      }
+
+      .phone {
+        max-width: 100%
+      }
+
+      .progress {
+        padding: 12px
+      }
+
+      .step {
+        font-size: 11px;
+        padding: 9px 3px
+      }
+
+      header {
+        padding: 17px
+      }
+
+      .tag {
+        display: none
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="logo">◉</div>
+        <div>WhatsApp <span style="font-weight:400;opacity:.85">| Propuesta de mejora</span></div>
+      </div>
+      <div class="tag">Prototipo interactivo</div>
+    </header>
+    <nav class="progress">
+      <div class="step active" id="s1">1 · Conversación</div>
+      <div class="step" id="s2">2 · Programar</div>
+      <div class="step" id="s3">3 · Confirmación</div>
+    </nav>
+    <main>
+      <section>
+        <h1 id="stageTitle">No olvides lo importante</h1>
+        <p id="stageDesc">Una mejora conceptual para convertir un mensaje de WhatsApp en un recordatorio y evitar que
+          una tarea importante se pierda entre conversaciones.</p>
+        <div class="phone">
+          <div class="phonebar"><span style="font-size:22px">‹</span>
+            <div class="avatar">M</div>
+            <div>Marcela<div style="font-size:11px;color:#78847f;font-weight:400">en línea</div>
+            </div><span style="margin-left:auto">⌕　⋮</span>
+          </div>
+          <div class="chat" id="chatView">
+            <div style="text-align:center;margin-bottom:15px"><small
+                style="background:#fff;padding:5px 12px;border-radius:20px">HOY</small></div>
+            <div class="bubble">El 29 es el cumpleaños de Allison, nos juntaremos en su casa a las 8, que no se te
+              olvide!<small>09:32</small></div>
+            <div class="action" id="contextMenu">
+              <button>↩　Responder</button><button>➦　Reenviar</button><button>▢　Copiar</button><button id="createBtn"
+                style="background:#d9f6e9;color:#075e54;font-weight:750">♧　Crear recordatorio</button>
+            </div>
+            <div class="bubble mine">Dale! nos vemos<small>09:35</small></div>
+          </div>
+          <div class="chat hidden" id="successView"
+            style="background:#fff;text-align:center;min-height:330px;padding:30px 18px">
+            <div style="font-size:60px;color:#16a36a">✓</div>
+            <h2 style="margin:5px 0 10px">¡Recordatorio creado!</h2>
+            <div class="summary" id="phoneSummary"></div>
+            <div class="notice" style="text-align:left">◉　WhatsApp · Cumpleaños de Allison.</div>
+          </div>
+        </div>
+      </section>
+      <aside class="panel" id="setupPanel">
+        <h2>Crear recordatorio</h2>
+        <p>Elige cuándo quieres que WhatsApp te avise sobre este mensaje.</p>
+        <div class="message">“Cumpleaños de Allison”<br><small style="color:#75827d;font-weight:400">Mensaje de
+            Marcela</small></div>
+        <label for="date">Fecha del recordatorio</label><input type="date" id="date">
+        <label for="time">Hora</label><select id="time">
+          <option>08:00</option>
+          <option selected>09:00</option>
+          <option>10:00</option>
+          <option>12:00</option>
+          <option>18:00</option>
+          <option>20:00</option>
+        </select>
+        <div class="notice">♧　Recibirás una notificación en la fecha y hora seleccionadas.</div>
+        <button class="primary" id="saveBtn">Guardar recordatorio</button>
+      </aside>
+      <aside class="panel hidden" id="donePanel">
+        <div class="success">
+          <div class="check">✓</div>
+          <h2>¡Listo! Tu recordatorio está creado</h2>
+          <p>Así se vería la confirmación para el usuario.</p>
+        </div>
+        <div class="summary" id="summary"></div>
+        <button class="primary" id="restartBtn">Volver a la conversación</button>
+        <button class="secondary" id="editBtn">Editar recordatorio</button>
+      </aside>
+    </main>
+    <footer>Prototipo conceptual · Funcionalidad propuesta, no disponible actualmente en WhatsApp. Esta demostración no
+      envía notificaciones reales.</footer>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const today = new Date(); const localISO = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    $('date').min = localISO;
+    const next = new Date(today); next.setDate(next.getDate() + 2); $('date').value = new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    function setStep(n) {[1, 2, 3].forEach(i => {$('s' + i).className = 'step ' + (i === n ? 'active' : i < n ? 'done' : '')})}
+    function showSetup() {setStep(2); $('stageTitle').textContent = 'Programa tu aviso'; $('stageDesc').textContent = 'Selecciona una fecha y hora para recibir el recordatorio.'; $('setupPanel').classList.remove('hidden'); $('donePanel').classList.add('hidden'); $('chatView').classList.remove('hidden'); $('successView').classList.add('hidden')}
+    function showDone() {const d = new Date($('date').value + 'T12:00:00'); const pretty = new Intl.DateTimeFormat('es-CL', {weekday: 'long', day: 'numeric', month: 'long'}).format(d); const info = '<strong>Cumpleaños de Allison</strong><br>📅 ' + pretty + '<br>◷ ' + $('time').value + '<br>Mensaje de Marcela'; $('summary').innerHTML = info; $('phoneSummary').innerHTML = info; $('setupPanel').classList.add('hidden'); $('donePanel').classList.remove('hidden'); $('chatView').classList.add('hidden'); $('successView').classList.remove('hidden'); setStep(3); $('stageTitle').textContent = 'Tu recordatorio está listo'; $('stageDesc').textContent = 'La tarea queda visible con la fecha y hora elegidas. En una aplicación real, aquí se programaría una notificación.'}
+    $('createBtn').addEventListener('click', showSetup);
+    $('saveBtn').addEventListener('click', () => {if (!$('date').value) {alert('Selecciona una fecha.'); return } if ($('date').value < localISO) {alert('Selecciona una fecha válida.'); return } showDone()});
+    $('restartBtn').addEventListener('click', () => {setStep(1); $('stageTitle').textContent = 'No olvides lo importante'; $('stageDesc').textContent = 'Una mejora conceptual para convertir un mensaje de WhatsApp en un recordatorio y evitar que una tarea importante se pierda entre conversaciones.'; $('donePanel').classList.add('hidden'); $('setupPanel').classList.remove('hidden'); $('chatView').classList.remove('hidden'); $('successView').classList.add('hidden')});
+    $('editBtn').addEventListener('click', showSetup);
+    setStep(1);
+  </script>
+</body>
+
+</html>
