@@ -20,11 +20,31 @@ export async function parseConfirmation(response: Response, onComplete?: () => v
   return confirmation
 }
 
-export function BookingForm({ profile, onComplete }: { profile: Profile; onComplete?: () => void }) {
-  const [entry, setEntry] = useState<BookingEntry>('service')
-  const [service, setService] = useState('')
+function initialSelection(profile: Profile, search: string): { entry: BookingEntry; service: string; professional: string } {
+  const empty = { entry: 'service' as const, service: '', professional: '' }
+  const params = new URLSearchParams(search)
+  const services = params.getAll('service_id')
+  const professionals = params.getAll('professional_id')
+  if (services.length + professionals.length !== 1) return empty
+  const id = services[0] ?? professionals[0]
+  if (!/^[1-9]\d*$/.test(id)) return empty
+  if (services.length && profile.services.some(item => String(item.id) === id)) {
+    return { ...empty, service: id }
+  }
+  if (professionals.length && profile.professionals.some(item => String(item.id) === id)) {
+    return { ...empty, entry: 'professional', professional: id }
+  }
+  return empty
+}
+
+export function BookingForm({ profile, onComplete, search = '' }: {
+  profile: Profile; onComplete?: () => void; search?: string
+}) {
+  const initial = initialSelection(profile, search)
+  const [entry, setEntry] = useState<BookingEntry>(initial.entry)
+  const [service, setService] = useState(initial.service)
   const [updatedPrices, setUpdatedPrices] = useState<Record<number, number>>({})
-  const [professional, setProfessional] = useState('')
+  const [professional, setProfessional] = useState(initial.professional)
   const [day, setDay] = useState('')
   const [start, setStart] = useState('')
   const [contact, setContact] = useState({ patient_name: '', patient_email: '', patient_phone: '', patient_rut: '' })
