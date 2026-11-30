@@ -79,7 +79,7 @@ Entra desde **Acceso Profesionales** (`/iniciar-sesion`). El panel muestra el ro
 | Requisito | Estado | Cómo se resolvió |
 | --- | --- | --- |
 | Perfil público del centro | Implementado | `/centros/centro-bienestar` es accesible sin cuenta y muestra nombre, descripción, horario, profesionales y servicios. |
-| Elección de servicio y profesional | Implementado | En `/agendar` se puede comenzar por cualquiera de las dos categorías. Los botones de cada servicio o profesional lo dejan preseleccionado, y el paciente puede cambiarlo. |
+| Elección de servicio y profesional | Implementado | En `/agendar` se puede comenzar por cualquiera de las dos categorías y luego seleccionar la restante. |
 | Disponibilidad de horas | Implementado | Considera duración, horario del centro y citas vigentes del profesional. Al confirmar, una transacción vuelve a verificar que no existan solapamientos. |
 | Datos del paciente y confirmación | Implementado | Solicita nombre, correo, teléfono y RUT válido; muestra detalles de éxito o errores corregibles. Si cambia el precio, solicita una nueva confirmación. |
 
@@ -139,7 +139,7 @@ Las pruebas automatizadas usan bases temporales y cubren reservas, solapamientos
 
 Para una revisión manual breve:
 
-1. Desde el perfil público, pulsa **Agendar** en un servicio y luego en un profesional: comprueba la preselección y que puedes cambiarla. El botón genérico **Agendar una cita** debe abrir el formulario vacío. Reserva con datos ficticios y un RUT con dígito verificador válido; selecciona una fecha del próximo mes, lee y acepta los TyC y comprueba la confirmación.
+1. Reserva en `/agendar` por servicio y luego por profesional, con datos ficticios y un RUT con dígito verificador válido. Selecciona una fecha del próximo mes, lee y acepta los TyC y comprueba la confirmación.
 2. Reserva con Mateo Reyes y entra como miembro: debe ver y poder reagendar o cancelar esa cita, pero no las de otros profesionales. Comprueba que al reagendar cambia el horario y se libera el anterior.
 3. Cambia al limitado: debe consultar todas las citas, servicios y configuración sin modificar nada. Como administrador, verifica edición del centro y gestión del catálogo.
 4. Cancela una cita y comprueba que el bloque vuelve a ofrecerse; detén y reinicia la demo para verificar que conserva los cambios.
